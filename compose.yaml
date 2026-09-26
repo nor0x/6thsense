@@ -1,0 +1,16 @@
+# Runs the hosted server locally the way it runs in production (Podman or Docker): cp .env.example .env, fill it in, then
+#   podman compose up --build      (or: docker compose up --build)
+# Put a TLS-terminating proxy (Caddy, Traefik, your PaaS router) in front for a public deployment.
+services:
+  sixthsense:
+    build: .
+    image: sixthsense
+    ports:
+      - "8080:8080"
+    env_file: .env
+    volumes:
+      - sixthsense-data:/data
+    restart: unless-stopped
+
+volumes:
+  sixthsense-data:

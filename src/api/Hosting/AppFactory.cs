@@ -1,0 +1,135 @@
+using System.Diagnostics;
+using System.Reflection;
+using Microsoft.Extensions.FileProviders;
+using SixthSense.Core;
+using SixthSense.Core.Ingest;
+using SixthSense.Core.Storage;
+using SixthSense.Endpoints;
+using SixthSense.Mcp;
+
+namespace SixthSense.Hosting;
+
+public static class AppFactory
+{
+    public static string UserConfigFile =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".sixthsense", "config.json");
+
+    /// <summary>appsettings → ~/.sixthsense/config.json → sixthsense.json next to the knowledge file → SIXTHSENSE_* env vars.</summary>
+    public static void AddSixthSenseConfiguration(this IConfigurationBuilder config, string? knowledgeFile)
+    {
+        config.AddJsonFile(UserConfigFile, optional: true, reloadOnChange: false);
+        if (knowledgeFile is not null)
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(knowledgeFile))!;
+            config.AddJsonFile(Path.Combine(dir, "sixthsense.json"), optional: true, reloadOnChange: false);
+        }
+        config.AddEnvironmentVariables("SIXTHSENSE_");
+    }
+
+    /// <param name="configure">Runs after configuration is loaded and before services are registered (used by tests).</param>
+    public static WebApplication CreateWeb(string? localFile, int? port, bool open, string[] args, Action<WebApplicationBuilder>? configure = null)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+        builder.Configuration.AddSixthSenseConfiguration(localFile);
+        if (localFile is not null) builder.Configuration["Storage:LocalFile"] = Path.GetFullPath(localFile);
+        var local = localFile is not null;
+
+        if (local) builder.WebHost.UseUrls($"http://127.0.0.1:{port ?? 7070}");
+        else if (port is not null) builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+        configure?.Invoke(builder);
+
+        builder.Services.AddSixthSenseCore(builder.Configuration);
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<CurrentKnowledge>();
+        builder.Services.AddOpenApi();
+        builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+        builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
+
+        builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<KnowledgeTools>();
+
+        if (local)
+        {
+            builder.Services.AddSingleton<IUserContext, LocalUserContext>();
+        }
+        else
+        {
+            builder.AddHostedAuth();
+        }
+
+        var app = builder.Build();
+        if (app.Environment.IsDevelopment())
+        {
+            app.MapOpenApi();
+            app.UseCors();
+        }
+
+        if (!local) app.UseHostedAuth();
+
+        app.MapGet("/healthz", () => TypedResults.Ok("ok")).AllowAnonymous();
+        var api = app.MapKnowledgeApi();
+        var mcpEndpoint = app.MapMcp("/mcp");
+        if (!local)
+        {
+            app.MapAuthApi();
+            api.MapApiKeys();
+            api.RequireAuthorization();
+            mcpEndpoint.RequireAuthorization();
+        }
+
+        MapSpa(app);
+
+        if (local)
+        {
+            app.Lifetime.ApplicationStarted.Register(() =>
+            {
+                var url = $"http://127.0.0.1:{port ?? 7070}";
+                app.Logger.LogInformation("SixthSense is serving {File} at {Url} (MCP: {Url}/mcp)", localFile, url, url);
+                // Catch up on notes whose ingest is missing or outdated (e.g. after changing the embedding model).
+                app.Services.GetRequiredService<IngestQueue>().EnqueueReindex(KnowledgeFileRegistry.LocalUser);
+                if (open) OpenBrowser(url);
+            });
+        }
+        return app;
+    }
+
+    /// <summary>The Svelte app is embedded into the assembly at build time (see SixthSense.csproj).</summary>
+    private static void MapSpa(WebApplication app)
+    {
+        IFileProvider provider;
+        try { provider = new ManifestEmbeddedFileProvider(Assembly.GetExecutingAssembly(), "spa"); }
+        catch (InvalidOperationException)
+        {
+            app.MapGet("/", () => Results.Text("SixthSense API is running. The web app was not embedded in this build — run it via `npm run dev` in src/app/sixthsense.", "text/plain"));
+            return;
+        }
+        if (!provider.GetFileInfo("index.html").Exists)
+        {
+            app.MapGet("/", () => Results.Text("SixthSense API is running. Build the web app (npm run build) to embed the UI.", "text/plain"));
+            return;
+        }
+
+        app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = provider });
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = provider });
+        app.MapFallback(async context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/mcp"))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+            context.Response.ContentType = "text/html; charset=utf-8";
+            await using var stream = provider.GetFileInfo("index.html").CreateReadStream();
+            await stream.CopyToAsync(context.Response.Body);
+        });
+    }
+
+    private static void OpenBrowser(string url)
+    {
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { /* headless environment */ }
+    }
+}

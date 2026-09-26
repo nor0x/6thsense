@@ -1,0 +1,128 @@
+namespace SixthSense.Core.Model;
+
+/// <summary>Node labels used inside a knowledge file.</summary>
+public static class Labels
+{
+    public const string Note = "Note";
+    public const string Chunk = "Chunk";
+    public const string Entity = "Entity";
+    public const string Topic = "Topic";
+}
+
+/// <summary>Edge names (also stored as the single edge label).</summary>
+public static class Rel
+{
+    public const string PartOf = "PART_OF";         // Chunk -> Note
+    public const string LinksTo = "LINKS_TO";       // Note -> Note
+    public const string Mentions = "MENTIONS";      // Note -> Entity
+    public const string RelatedTo = "RELATED_TO";   // Entity -> Entity
+    public const string InTopic = "IN_TOPIC";       // Note -> Topic
+    public const string SubtopicOf = "SUBTOPIC_OF"; // Topic -> Topic
+}
+
+public sealed record CanvasPosition(double X, double Y, double? W = null, double? H = null);
+
+public sealed class NoteData
+{
+    public string Title { get; set; } = "";
+    public string Markdown { get; set; } = "";
+    public string? FolderPath { get; set; }
+    public List<string> Tags { get; set; } = [];
+    public CanvasPosition? Canvas { get; set; }
+    public string Source { get; set; } = "user";
+    public DateTime CreatedUtc { get; set; }
+    public DateTime UpdatedUtc { get; set; }
+    public string? IngestHash { get; set; }
+    public string? IngestModel { get; set; }
+    public string? IngestError { get; set; }
+
+    // ---- original file (imports keep their bytes in the knowledge file, see KnowledgeStore.PutBlobAsync)
+    public string? FileName { get; set; }
+    public long? FileSize { get; set; }
+    public string? FileHash { get; set; }
+    public bool HasBlob { get; set; }
+
+    // ---- automatic placement (desktop folder drops)
+    /// <summary>Waiting for <c>PlacementService</c> to pick a folder once the note is embedded.</summary>
+    public bool PlacementPending { get; set; }
+    /// <summary>Where the file came from, e.g. the relative path inside a dropped folder; a hint for placement.</summary>
+    public string? PlacementHint { get; set; }
+    /// <summary>Client-generated id of the upload that created this note, so sync clients can retry safely.</summary>
+    public string? SyncClientId { get; set; }
+}
+
+public sealed class ChunkData
+{
+    public Guid NoteId { get; set; }
+    public int Index { get; set; }
+    public string HeadingPath { get; set; } = "";
+    public string Text { get; set; } = "";
+}
+
+public sealed class EntityData
+{
+    public string Name { get; set; } = "";
+    public string Type { get; set; } = "concept";
+    public string Description { get; set; } = "";
+    public List<string> Aliases { get; set; } = [];
+}
+
+public sealed class RelationData
+{
+    public string Description { get; set; } = "";
+    public List<Guid> SourceNotes { get; set; } = [];
+}
+
+public sealed class TopicData
+{
+    public string Name { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public int Level { get; set; }
+    public bool Locked { get; set; }
+}
+
+/// <summary>Stored on the LiteGraph graph object; describes the file itself.</summary>
+public sealed class KnowledgeMeta
+{
+    public int SchemaVersion { get; set; } = 1;
+    public string? EmbeddingModel { get; set; }
+    public int? EmbeddingDimensions { get; set; }
+    public DateTime? LastReclusterUtc { get; set; }
+    /// <summary>Folders the user created explicitly (may be empty); folders holding pinned notes need no entry.</summary>
+    public List<string> Folders { get; set; } = [];
+}
+
+// ---- Public DTOs ----
+
+public sealed record Note(
+    Guid Id,
+    string Title,
+    string Markdown,
+    string? FolderPath,
+    IReadOnlyList<string> Tags,
+    CanvasPosition? Canvas,
+    string Source,
+    DateTime CreatedUtc,
+    DateTime UpdatedUtc,
+    Guid? TopicId,
+    string? IngestError);
+
+public sealed record NoteSummary(Guid Id, string Title, string Snippet, string? FolderPath, Guid? TopicId, DateTime UpdatedUtc, string? FileName = null);
+
+public sealed record NoteInput(string Title, string? Markdown = null, string? FolderPath = null, IReadOnlyList<string>? Tags = null, string? Source = null);
+
+public sealed record NotePatch(
+    string? Title = null,
+    string? Markdown = null,
+    string? FolderPath = null,
+    bool ClearFolderPath = false,
+    IReadOnlyList<string>? Tags = null,
+    CanvasPosition? Canvas = null);
+
+public sealed record Entity(Guid Id, string Name, string Type, string Description);
+
+public sealed record Topic(Guid Id, string Name, string Summary, int Level, bool Locked, Guid? ParentId);
+
+public sealed record TopicPatch(string? Name = null, string? Summary = null, Guid? ParentId = null, bool ClearParent = false, bool? Locked = null);
+
+public sealed record GraphEdge(Guid Id, Guid From, Guid To, string Type, string? Description);

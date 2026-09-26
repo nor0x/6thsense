@@ -1,0 +1,34 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using SixthSense.Core.AI;
+using SixthSense.Core.Answering;
+using SixthSense.Core.Ingest;
+using SixthSense.Core.Retrieval;
+using SixthSense.Core.Storage;
+using SixthSense.Core.Topics;
+
+namespace SixthSense.Core;
+
+public static class ServiceCollectionExtensions
+{
+    public static IServiceCollection AddSixthSenseCore(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<StorageOptions>(configuration.GetSection("Storage"));
+        services.Configure<AiOptions>(configuration.GetSection("Ai"));
+
+        services.AddSingleton<KnowledgeFileRegistry>();
+        services.AddSingleton(sp => AiServices.Create(sp.GetRequiredService<IOptions<AiOptions>>(), sp.GetRequiredService<ILogger<AiServices>>()));
+        services.AddSingleton<MarkdownChunker>();
+        services.AddSingleton<TopicService>();
+        services.AddSingleton<PlacementService>();
+        services.AddSingleton<IngestPipeline>();
+        services.AddSingleton<IngestQueue>();
+        services.AddHostedService<IngestWorker>();
+        services.AddSingleton<FileImportService>();
+        services.AddSingleton<HybridRetriever>();
+        services.AddSingleton<AnswerService>();
+        return services;
+    }
+}

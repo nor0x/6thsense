@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/node_modules/
+src/app/sixthsense/dist/
+data/
+tests/
+artifacts/
+.git/
+.claude/
+.vs/
+.vscode/
+.env
+*.db

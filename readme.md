@@ -1,0 +1,132 @@
+# SixthSense (6thsen.se)
+- Your knowledge. Any model.
+
+6thSen.se is a platform that allows you to sync your knowledge with any AI agent / harness / model and take your context with you wherever you go or whatever tool you use. It is designed to be a personal knowledge base that is optimized for agentic workflows, portable and accessible from any device or platform. Optimized for various ways of retrieving information, while still being human-readable.
+
+## Quick start
+
+```bash
+# one self-contained executable (UI embedded)
+dotnet publish src/api -c Release -r win-x64 -o artifacts/win-x64   # or linux-x64 / osx-arm64
+
+# open (or create) a knowledge file — starts http://127.0.0.1:7070 and opens the browser
+sixthsense serve my-knowledge.db
+```
+
+Running `sixthsense` with no arguments opens `./knowledge.db`. Your whole knowledge base is that **one SQLite file** ([LiteGraph](https://github.com/litegraphdb/litegraph): graph + vectors + markdown). Copy it, sync it, back it up.
+
+| Command | What it does |
+|---|---|
+| `sixthsense serve [file] [-p 7070] [--no-open]` | Local, single user: UI + REST API + MCP (`/mcp`) on 127.0.0.1 |
+| `sixthsense mcp <file>` | MCP server over stdio (Claude Desktop, Claude Code, other agents) |
+| `sixthsense host [-p 8080]` | Hosted multi-user server; one knowledge file per user, magic-link sign-in + API keys (see [Self-hosting](#self-hosting)) |
+| `sixthsense user add <name> [--email <address>]` / `user list` | Manage hosted users from the shell (prints an API key once) |
+| `sixthsense reindex <file> [--force]` | Re-chunk / re-embed / re-extract all notes and rebuild topics |
+
+## AI providers
+
+Configured via [Microsoft.Extensions.AI](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-ai); chat and embeddings are set separately.
+Providers: `OpenAI`, `Anthropic` (chat only), `AzureFoundry`, `OpenRouter`, `Ollama`.
+
+Config is read from `appsettings.json` → `~/.sixthsense/config.json` → `sixthsense.json` next to the knowledge file → `SIXTHSENSE_*` env vars (e.g. `SIXTHSENSE_Ai__Chat__ApiKey`). API keys are never stored in the knowledge file.
+
+```json
+{
+  "Ai": {
+    "Chat":       { "Provider": "Anthropic", "Model": "claude-haiku-4-5", "ApiKey": "sk-ant-…" },
+    "Embeddings": { "Provider": "Ollama", "Model": "nomic-embed-text", "Endpoint": "http://localhost:11434" }
+  }
+}
+```
+
+`AzureFoundry` needs `Endpoint` (`https://<resource>.openai.azure.com`), `OpenRouter` defaults its endpoint. Without any provider everything still works with keyword search, wikilinks and manual folders; embeddings enable semantic search and topic clustering, a chat model enables entity extraction (Graph RAG) and topic naming. Changing the embedding model re-embeds notes automatically.
+
+## How knowledge is stored and retrieved
+
+Each note is a `Note` node (markdown + metadata). Background ingest turns it into:
+
+- **Chunks** — heading-aware markdown chunks with embeddings (`PART_OF` the note)
+- **Entities & relations** — LLM-extracted, merged by name/alias/embedding similarity (`MENTIONS`, `RELATED_TO`)
+- **Topics** — nested clusters (spherical k-means over note embeddings, LLM-named and summarized; `IN_TOPIC`, `SUBTOPIC_OF`). Topics you rename or move are locked and survive reorganization.
+- **Links** — `[[wikilinks]]` become `LINKS_TO` edges
+
+Retrieval (`/api/v1/search`, `/api/v1/context`, MCP `search_knowledge`) fuses vector and BM25 results with reciprocal rank fusion, boosts and expands them through the entity graph and wikilinks, and renders citation-rich markdown within a token budget. `global` mode answers broad questions from topic summaries.
+
+## Views
+
+- **Folders** — explorer tree derived from topics (adapts as knowledge grows); drag a note to pin it to your own folder
+- **Topics** — zoomable nested circle packing of topic clusters
+- **Graph** — notes, entities and topics (Sigma.js, ForceAtlas2)
+- **Canvas** — spatial board; card positions are saved in the knowledge file
+
+## Import
+
+Drop files anywhere on the app to add them as notes (drop on a folder to file them there); dragged text and links become notes too. Markdown, text and code are kept as-is; PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, HTML and CSV are converted to markdown in-process by [Xberg](https://github.com/xberg-io/xberg) (no OCR, so scanned PDFs yield nothing). Imported notes are chunked, embedded and linked like any other note (entity extraction reads long documents in several windows). Agents can upload files the same way with the MCP tool `import_file`.
+
+API: `POST /api/v1/notes/import` (multipart `files`, optional `folderPath`, optional `replace=true` to update the note previously imported from a file of the same name) → `[{ "fileName", "noteId", "title", "error", "replaced" }]` per file.
+
+## Ask
+
+The prompt bar at the bottom of the app (Ctrl+J) answers questions from your knowledge: it retrieves (Local = specific excerpts, Global = topic summaries), then streams an answer that cites numbered sources `[n]`. Cited notes are highlighted in every view; follow-ups are rewritten into standalone searches; "Save as note" turns an answer into a note with `[[links]]` to its sources. Conversations live only in the browser tab. Without a chat model you still get the matching sources.
+
+Type `@` to pick notes or imported files (or click **Ask about this** on a note) and the questions are answered from just those: if they fit the context budget the whole file is used (so "summarize this" works), otherwise the best-matching parts. The selection stays for follow-ups until you remove it.
+
+API: `POST /api/v1/ask` `{ "question": "…", "history": [{"role":"user","content":"…"}], "mode": "Local", "noteIds": ["…"] }` (`noteIds` optional) → server-sent events `sources`, `delta`…, `done` (or `error`).
+
+## Agents
+
+MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `import_file`, `list_files`.
+
+- `import_file` adds a whole file (PDF, DOCX, XLSX, PPTX, … — see Import) either by local `path` (`serve` / stdio `mcp` only) or as `fileName` + `contentBase64` (max 25 MB; works hosted too). `replace: true` updates a previous import of the same file name.
+- `search_knowledge` takes `files` (note ids, titles or file names) to answer questions about specific documents; `read_note` accepts a file name and pages long documents with `offset` / `maxChars`.
+
+Claude Code: `claude mcp add sixthsense -- /path/to/sixthsense mcp /path/to/knowledge.db`
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{ "mcpServers": { "sixthsense": { "command": "C:\\tools\\sixthsense.exe", "args": ["mcp", "C:\\Users\\me\\knowledge.db"] } } }
+```
+
+HTTP MCP is served at `/mcp` (`serve` and `host`; hosted requires `Authorization: Bearer <api key>`, created under **Account** in the UI). REST API: `/api/v1/*`, OpenAPI at `/openapi/v1.json` in Development.
+
+## Self-hosting
+
+`sixthsense host` is the multi-user server. People sign in with an emailed magic link (no passwords; the first link creates the account) and get one knowledge file each. Signed-in users create API keys under **Account** for agents and MCP clients.
+
+```bash
+cp .env.example .env        # fill in PublicUrl, the Resend key and AI keys
+podman compose up --build   # http://localhost:8080 (or ./dev.ps1 -Container / ./dev.sh --container)
+```
+
+Podman is the local default; `docker compose up --build` works the same. On Windows and macOS start the VM first (`podman machine start`). `podman compose` needs a compose provider (`podman-compose` or `docker-compose`) on the PATH.
+
+The image (`Dockerfile`) keeps all state in the `/data` volume: `users.db` (accounts, API-key hashes, login tokens), `users/<id>.db` (knowledge files) and `keys/` (the keys that encrypt session cookies; losing them signs everyone out). Back up the volume.
+
+| Setting (env var) | |
+|---|---|
+| `SIXTHSENSE_Hosted__PublicUrl` | **Required.** Origin users reach, e.g. `https://6thsen.se`; sign-in links point here |
+| `SIXTHSENSE_Email__Resend__ApiKey` | [Resend](https://resend.com) API key. Empty: links are written to the log instead |
+| `SIXTHSENSE_Email__From` | Sender, e.g. `6thsense <login@6thsen.se>`. Verify the domain in Resend (SPF/DKIM records) |
+| `SIXTHSENSE_Hosted__TrustProxy` | Honour `X-Forwarded-For/Proto` from any proxy (`true` in the image) |
+| `SIXTHSENSE_AllowedHosts` | Host names to answer, e.g. `6thsen.se` |
+| `SIXTHSENSE_Ai__*` | AI providers, as above |
+
+Serve it over HTTPS: session cookies are `Secure`, so put a TLS-terminating proxy (Caddy, Traefik, or your PaaS router) in front. `GET /healthz` is an unauthenticated health check. Sign-in links are rate-limited (5 per minute per IP, 5 per hour per address), expire after 15 minutes and work once.
+
+## Development
+
+```bash
+./dev.ps1        # Windows / PowerShell — or ./dev.sh on macOS, Linux, Git Bash
+```
+
+Starts the API with hot reload (`dotnet watch`, :5231, knowledge file `data/dev.db`) and the Vite dev server (:5173, proxies `/api` and `/mcp`); installs npm packages on first run. Ctrl+C stops both. Options: `./dev.ps1 -File data/other.db -NoWatch` / `./dev.sh data/other.db`. `./dev.ps1 -Hosted` / `./dev.sh --hosted` runs hosted mode instead (data in `data/hosted/`); without a Resend key the sign-in links are printed in the API log.
+
+Or run the pieces yourself:
+
+```bash
+dotnet run --project src/api --launch-profile local   # API on :5231 using data/dev.db
+npm run dev --prefix src/app/sixthsense               # UI on :5173 (proxy target: SIXTHSENSE_API, default http://127.0.0.1:5231)
+dotnet test                                           # core tests (store, chunking, ingest, retrieval, topics) + API tests (auth)
+```
+
+Layout: `src/core/SixthSense.Core` (storage, AI, ingest, retrieval, views — the only code that touches LiteGraph), `src/api` (host, CLI, REST, MCP, auth), `src/app/sixthsense` (Svelte 5 UI), `tests/`.

@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>sixthsense</AssemblyName>
+    <RootNamespace>SixthSense</RootNamespace>
+    <GenerateEmbeddedFilesManifest>true</GenerateEmbeddedFilesManifest>
+    <SpaRoot>$(MSBuildProjectDirectory)\..\app\sixthsense\</SpaRoot>
+    <!-- dotnet publish -c Release -r win-x64 produces one self-contained executable -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.12" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.2.0" />
+    <PackageReference Include="System.CommandLine" Version="2.0.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\core\SixthSense.Core\SixthSense.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SixthSense.Api.Tests" />
+  </ItemGroup>
+
+  <!-- Release builds compile the Svelte app first (skip with -p:SkipSpa=true). -->
+  <Target Name="BuildSpa" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)' == 'Release' And '$(SkipSpa)' != 'true'">
+    <Exec Command="npm ci" WorkingDirectory="$(SpaRoot)" Condition="!Exists('$(SpaRoot)node_modules')" />
+    <Exec Command="npm run build" WorkingDirectory="$(SpaRoot)" />
+  </Target>
+
+  <!-- Embed whatever is in dist/ (items are added at execution time so a fresh build is picked up). -->
+  <Target Name="EmbedSpa" AfterTargets="BuildSpa" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <_SpaFile Include="$(SpaRoot)dist\**\*" />
+      <EmbeddedResource Include="@(_SpaFile)" Link="spa\%(_SpaFile.RecursiveDir)%(_SpaFile.Filename)%(_SpaFile.Extension)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

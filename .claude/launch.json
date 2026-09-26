@@ -1,0 +1,52 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "src/api",
+        "--launch-profile",
+        "local"
+      ],
+      "port": 5231
+    },
+    {
+      "name": "app",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "src/app/sixthsense",
+        "--",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "api-hosted",
+      "runtimeExecutable": "pwsh",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "$env:ASPNETCORE_ENVIRONMENT='Development'; $env:SIXTHSENSE_Storage__Root=\"$PWD/data/hosted/users\"; $env:SIXTHSENSE_Hosted__UsersFile=\"$PWD/data/hosted/users.db\"; $env:SIXTHSENSE_Hosted__KeysDir=\"$PWD/data/hosted/keys\"; dotnet run -c Release -p:SkipSpa=true --project src/api --no-launch-profile -- host --port 5241"
+      ],
+      "port": 5241
+    },
+    {
+      "name": "app-hosted",
+      "runtimeExecutable": "pwsh",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "$env:SIXTHSENSE_API='http://127.0.0.1:5241'; npm run dev --prefix src/app/sixthsense -- --port 5175 --strictPort"
+      ],
+      "port": 5175
+    }
+  ]
+}

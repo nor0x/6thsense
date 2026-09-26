@@ -1,0 +1,116 @@
+<script lang="ts">
+  import { api, download } from '../api'
+  import { app, VIEWS } from '../state.svelte'
+  import AccountPanel from './AccountPanel.svelte'
+
+  let accountOpen = $state(false)
+
+  const icons: Record<string, string> = { folders: '▤', topics: '◎', graph: '⋰', canvas: '▦' }
+  const themeIcon = { system: '◐', light: '○', dark: '●' } as const
+  const busy = $derived(!!app.status && (app.status.ingest.pending > 0 || app.status.ingest.reorganizing))
+
+  async function reorganize() {
+    await api.reorganize()
+    app.notify('Reorganizing topics…')
+    app.schedulePoll(500)
+  }
+
+  async function exportAs(kind: 'db' | 'markdown') {
+    try { await download(`/export/${kind}`, kind === 'db' ? 'knowledge.db' : 'knowledge-markdown.zip') }
+    catch (e) { app.notify(`Export failed: ${(e as Error).message}`) }
+  }
+</script>
+
+<nav class="sidebar">
+  <div class="brand">
+    <img src="/favicon.svg" alt="" width="24" height="24" />
+    <div>
+      <strong>SixthSense</strong>
+      <div class="muted small">{app.me?.mode === 'local' ? app.me.file : app.me?.user}</div>
+    </div>
+    <button class="theme" title="Theme: {app.theme} (click to change)" aria-label="Theme: {app.theme}" onclick={() => app.cycleTheme()}>{themeIcon[app.theme]}</button>
+  </div>
+
+  <button class="search" onclick={() => (app.paletteOpen = true)}>
+    <span>Search knowledge…</span><kbd>Ctrl K</kbd>
+  </button>
+  <button class="primary new" onclick={() => app.createNote()}>+ New note</button>
+
+  <div class="section muted small">Views</div>
+  {#each VIEWS as v (v.id)}
+    <button class="nav ghost" class:is-active={app.view === v.id} title={v.hint} onclick={() => app.setView(v.id)}>
+      <span class="icon">{icons[v.id]}</span>{v.label}
+    </button>
+  {/each}
+
+  <div class="section muted small">Recent</div>
+  <div class="recent">
+    {#each app.notes.slice(0, 8) as n (n.id)}
+      <button class="nav ghost recent-item" class:is-active={app.selectedNoteId === n.id} onclick={() => app.openNote(n.id)}><span class="label">{n.title}</span></button>
+    {/each}
+  </div>
+
+  <div class="footer">
+    {#if app.status}
+      <div class="stats small">
+        <span><b>{app.status.notes}</b> notes</span>
+        <span><b>{app.status.entities}</b> entities</span>
+        <span><b>{app.status.topics}</b> topics</span>
+      </div>
+      <div class="small indexing" class:busy><span class="pulse"></span>
+        {#if app.status.ingest.reorganizing}Reorganizing topics…
+        {:else if app.status.ingest.pending > 0}Indexing {app.status.ingest.pending}…
+        {:else}Up to date{/if}
+      </div>
+      {#if !app.me?.embeddingModel}
+        <div class="small warn" title="Configure Ai:Embeddings in ~/.sixthsense/config.json">● No embedding model — keyword search only</div>
+      {/if}
+    {/if}
+    <div class="tools">
+      <button class="ghost small" onclick={reorganize} disabled={busy || !app.me?.embeddingModel} title="Recluster notes into topics">Reorganize</button>
+      <button class="ghost small" onclick={() => exportAs('markdown')} title="Download all notes as markdown">Export .md</button>
+      <button class="ghost small" onclick={() => exportAs('db')} title="Download the knowledge file">Export .db</button>
+      <button class="ghost small" class:dev-active={app.view === 'dev'} onclick={() => app.setView('dev')} title="Raw tables, graph and SQL as stored in the knowledge file">Developer</button>
+      {#if app.me?.mode === 'hosted'}
+        <button class="ghost small" onclick={() => (accountOpen = true)} title="Your account, API keys and MCP setup">Account</button>
+      {/if}
+    </div>
+  </div>
+</nav>
+
+{#if accountOpen}
+  <AccountPanel onclose={() => (accountOpen = false)} />
+{/if}
+
+<style>
+  .sidebar { width: 240px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding: 16px 12px; border-right: 1px solid var(--border); background: var(--panel); min-height: 0; }
+  .brand { display: flex; gap: 10px; align-items: center; padding: 0 4px 12px; }
+  .brand > div { flex: 1; min-width: 0; }
+  .brand .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand strong { font-size: 15px; letter-spacing: -.01em; }
+  .theme { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; font-size: 14px; flex-shrink: 0; }
+  .small { font-size: 12px; }
+  .search { display: flex; justify-content: space-between; align-items: center; color: var(--muted); text-align: left; }
+  .new { margin: 8px 0 6px; }
+  .section { padding: 14px 10px 4px; text-transform: uppercase; letter-spacing: .08em; font-size: 10.5px; }
+  .nav { display: flex; align-items: center; gap: 10px; text-align: left; padding: 5px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  .nav:hover, .nav.is-active { color: var(--text); }
+  .nav.is-active { background: transparent; }
+  .icon { width: 16px; text-align: center; }
+  .recent { display: flex; flex-direction: column; gap: 1px; overflow: auto; min-height: 0; flex: 1; }
+  .recent-item { font-size: 13px; }
+  .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .footer { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .stats { display: flex; gap: 10px; color: var(--muted); }
+  .stats b { color: var(--text); font-weight: 600; }
+  .indexing { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
+  .indexing.busy { color: var(--text); }
+  .indexing.busy .pulse { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .2; } }
+  .warn { color: var(--muted); }
+  .tools { display: flex; flex-wrap: wrap; gap: 2px; }
+  .tools button { padding: 3px 10px; color: var(--muted); }
+  .tools button:hover, .tools button.dev-active { color: var(--text); }
+  .tools button.dev-active { text-decoration: underline; text-underline-offset: 4px; }
+</style>

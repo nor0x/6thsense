@@ -1,0 +1,222 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using SixthSense.Core.Ingest;
+using SixthSense.Core.Model;
+using SixthSense.Core.Storage;
+using SixthSense.Core.Views;
+using SixthSense.Hosting;
+
+namespace SixthSense.Endpoints;
+
+public sealed record SyncWaitResponse(bool Changed, string Version);
+public sealed record SyncPatch(string? ParentId, string? Name);
+public sealed record SyncNewFolder(string ParentId, string Name);
+public sealed record SyncError(string Code, string Message);
+
+/// <summary>
+/// The file-system view of a knowledge file for the desktop integrations (Windows Cloud Files, macOS File Provider).
+/// Clients fetch the whole tree, diff it against what they have, and long-poll <c>/wait</c> for changes.
+/// Files dropped into the desktop folder are uploaded here and placed by the server; files are never kept at the root.
+/// </summary>
+public static class SyncEndpoints
+{
+    private static readonly ConditionalWeakTable<KnowledgeSnapshot, SyncTree> Trees = new();
+    private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(55);
+
+    public static async Task<SyncTree> TreeAsync(KnowledgeStore store, CancellationToken ct)
+    {
+        var cursor = store.Cursor;
+        var snapshot = await store.GetSnapshotAsync(ct);
+        return Trees.GetValue(snapshot, s => FileTree.Build(s, cursor));
+    }
+
+    public static RouteGroupBuilder MapSyncApi(this RouteGroupBuilder api)
+    {
+        var sync = api.MapGroup("/sync");
+
+        sync.MapGet("/tree", async (CurrentKnowledge k, HttpContext http, CancellationToken ct) =>
+        {
+            var tree = await TreeAsync(await k.StoreAsync(), ct);
+            var etag = $"\"{tree.Version}\"";
+            if (http.Request.Headers.IfNoneMatch.ToString() == etag) return Results.StatusCode(StatusCodes.Status304NotModified);
+            http.Response.Headers.ETag = etag;
+            return Results.Ok(tree);
+        });
+
+        // Long-poll: returns as soon as the tree differs from `version`, or after ~55s with changed=false.
+        sync.MapGet("/wait", async (string? version, CurrentKnowledge k, CancellationToken ct) =>
+        {
+            var store = await k.StoreAsync();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(MaxWait);
+            while (true)
+            {
+                var cursor = store.Cursor;
+                var tree = await TreeAsync(store, ct);
+                if (tree.Version != version) return new SyncWaitResponse(true, tree.Version);
+                try { await store.WaitForChangeAsync(cursor, timeout.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return new SyncWaitResponse(false, tree.Version); }
+            }
+        });
+
+        sync.MapGet("/items/{id}/content", async Task<Results<FileContentHttpResult, NotFound>> (string id, CurrentKnowledge k, CancellationToken ct) =>
+        {
+            var store = await k.StoreAsync();
+            if (NoteId(id) is not { } noteId || !(await store.GetSnapshotAsync(ct)).Notes.TryGetValue(noteId, out var note)) return TypedResults.NotFound();
+            return Content(store, note);
+        });
+
+        // A file dropped anywhere in the desktop folder: import it and let the server place it.
+        sync.MapPost("/items", async Task<Results<Created<SyncItem>, BadRequest<SyncError>>> (
+            IFormFile file, [FromForm] string? hint, [FromForm] string? clientId, CurrentKnowledge k, FileImportService importer, CancellationToken ct) =>
+        {
+            var store = await k.StoreAsync();
+            await using var content = file.OpenReadStream();
+            var r = await importer.ImportAsync(store, k.UserKey, file.FileName, content,
+                new ImportOptions(AutoPlace: true, Hint: Clean(hint), ClientId: Clean(clientId)), ct);
+            if (r.NoteId is not { } noteId) return TypedResults.BadRequest(new SyncError("import_failed", r.Error ?? "Import failed."));
+            var item = (await TreeAsync(store, ct)).Items.Single(i => i.NoteId == noteId);
+            return TypedResults.Created($"/api/v1/sync/items/{item.Id}", item);
+        })
+        .DisableAntiforgery()
+        .WithMetadata(new RequestSizeLimitAttribute(FileImportService.MaxFileSize + 1_000_000));
+
+        // A file edited in place: new content, same note, same place.
+        sync.MapPut("/items/{id}/content", async Task<Results<Ok<SyncItem>, NotFound, BadRequest<SyncError>>> (
+            string id, IFormFile file, CurrentKnowledge k, FileImportService importer, CancellationToken ct) =>
+        {
+            var store = await k.StoreAsync();
+            if (NoteId(id) is not { } noteId || !(await store.GetSnapshotAsync(ct)).Notes.TryGetValue(noteId, out var note)) return TypedResults.NotFound();
+            await using var content = file.OpenReadStream();
+            var r = await importer.ImportAsync(store, k.UserKey, FileTree.FileNameOf(note), content, new ImportOptions(ReplaceNoteId: noteId), ct);
+            if (r.Error is not null) return TypedResults.BadRequest(new SyncError("import_failed", r.Error));
+            return TypedResults.Ok((await TreeAsync(store, ct)).Items.Single(i => i.NoteId == noteId));
+        })
+        .DisableAntiforgery()
+        .WithMetadata(new RequestSizeLimitAttribute(FileImportService.MaxFileSize + 1_000_000));
+
+        sync.MapPatch("/items/{id}", async Task<Results<Ok<SyncItem>, NotFound, Conflict<SyncError>>> (string id, SyncPatch patch, CurrentKnowledge k, CancellationToken ct) =>
+        {
+            var store = await k.StoreAsync();
+            var tree = await TreeAsync(store, ct);
+            var items = tree.Items.ToDictionary(i => i.Id);
+            if (!items.TryGetValue(id, out var item) || id == FileTree.RootId) return TypedResults.NotFound();
+            SyncItem? target = null;
+            if (patch.ParentId is { } pid && pid != item.ParentId && !items.TryGetValue(pid, out target)) return TypedResults.NotFound();
+            if (target is { Kind: not FileTree.Folder }) return Conflict("not_a_folder", "Items can only be moved into folders.");
+            var name = patch.Name is { } n && !string.IsNullOrWhiteSpace(n) ? n.Trim() : null;
+
+            if (item.NoteId is { } noteId)
+            {
+                if (target?.Id == FileTree.RootId) return Conflict("root_files_forbidden", "Files can't be placed at the top level; SixthSense files them into folders.");
+                if (name is not null) await store.UpdateNoteDataAsync(noteId, d => d.FileName = name, ct);
+                if (target is not null)
+                {
+                    if (target.Id is FileTree.InboxId or FileTree.UnsortedId)
+                    {
+                        await store.UpdateNoteAsync(noteId, new NotePatch(ClearFolderPath: true), ct);
+                        await store.SetNoteTopicAsync(noteId, null, ct);
+                    }
+                    else await store.UpdateNoteAsync(noteId, new NotePatch(FolderPath: target.Path), ct); // pinned, like dragging in the web app
+                }
+            }
+            else if (item.Id.StartsWith("special:", StringComparison.Ordinal))
+                return Conflict("read_only_folder", $"'{item.Name}' is managed by SixthSense.");
+            else if (item.TopicId is { } topicId && item.Id == FileTree.TopicItemId(topicId))
+            {
+                if (target is not null && target.Id != FileTree.RootId && target.TopicId is null)
+                    return Conflict("unsupported_move", "Topic folders can only be moved into other topic folders or the top level.");
+                var parent = target is null ? null : target.Id == FileTree.RootId ? (Guid?)null : target.TopicId;
+                await store.UpdateTopicAsync(topicId, new TopicPatch(
+                    Name: name,
+                    ParentId: target is not null ? parent : null,
+                    ClearParent: target?.Id == FileTree.RootId), ct);
+            }
+            else if (item.Path is { } path)
+            {
+                if (target is { Id: FileTree.InboxId or FileTree.UnsortedId }) return Conflict("read_only_folder", $"'{target.Name}' is managed by SixthSense.");
+                var parentPath = target is null ? ParentPath(path) : target.Path ?? "";
+                var newPath = string.IsNullOrEmpty(parentPath) ? name ?? LastSegment(path) : $"{parentPath}/{name ?? LastSegment(path)}";
+                if (newPath.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)) return Conflict("unsupported_move", "A folder can't be moved into itself.");
+                await store.MoveFolderAsync(path, newPath, ct);
+                await store.AddFolderAsync(newPath, ct);
+                var moved = (await TreeAsync(store, ct)).Items.FirstOrDefault(i => i.Id == FileTree.FolderId(newPath));
+                return moved is null ? TypedResults.NotFound() : TypedResults.Ok(moved);
+            }
+
+            var updated = (await TreeAsync(store, ct)).Items.FirstOrDefault(i => i.Id == id);
+            return updated is null ? TypedResults.NotFound() : TypedResults.Ok(updated);
+        });
+
+        sync.MapPost("/folders", async Task<Results<Created<SyncItem>, NotFound, Conflict<SyncError>>> (SyncNewFolder request, CurrentKnowledge k, CancellationToken ct) =>
+        {
+            var store = await k.StoreAsync();
+            var tree = await TreeAsync(store, ct);
+            if (tree.Items.FirstOrDefault(i => i.Id == request.ParentId) is not { Kind: FileTree.Folder } parent) return TypedResults.NotFound();
+            if (parent.Id is FileTree.InboxId or FileTree.UnsortedId) return Conflict("read_only_folder", $"'{parent.Name}' is managed by SixthSense.");
+            var name = FileTree.SanitizeName(request.Name, isFile: false);
+            var path = parent.Path is { Length: > 0 } p ? $"{p}/{name}" : name;
+            await store.AddFolderAsync(path, ct);
+            var folder = (await TreeAsync(store, ct)).Items.First(i => i.Kind == FileTree.Folder && string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
+            return TypedResults.Created($"/api/v1/sync/items/{folder.Id}", folder);
+        });
+
+        sync.MapDelete("/items/{id}", async Task<Results<NoContent, NotFound, Conflict<SyncError>>> (string id, bool? recursive, CurrentKnowledge k, CancellationToken ct) =>
+        {
+            var store = await k.StoreAsync();
+            var tree = await TreeAsync(store, ct);
+            if (tree.Items.FirstOrDefault(i => i.Id == id) is not { } item || id == FileTree.RootId) return TypedResults.NotFound();
+            if (item.NoteId is { } noteId)
+            {
+                await store.DeleteNoteAsync(noteId, ct);
+                return TypedResults.NoContent();
+            }
+
+            var below = Descendants(tree, id);
+            var notes = below.Where(i => i.NoteId is not null).Select(i => i.NoteId!.Value).ToList();
+            if (notes.Count > 0 && recursive != true) return Conflict("folder_not_empty", "The folder isn't empty.");
+            foreach (var n in notes) await store.DeleteNoteAsync(n, ct);
+            var topics = below.Append(item).Where(i => i.TopicId is { } t && i.Id == FileTree.TopicItemId(t)).Select(i => i.TopicId!.Value).ToList();
+            if (topics.Count > 0) await store.DeleteTopicsAsync(topics, ct);
+            if (item.Path is { } path) await store.RemoveFolderAsync(path, ct);
+            return TypedResults.NoContent();
+        });
+
+        return sync;
+    }
+
+    /// <summary>The original file (or the note's markdown), with range support for on-demand hydration.</summary>
+    public static FileContentHttpResult Content(KnowledgeStore store, NoteNode note)
+    {
+        var name = FileTree.FileNameOf(note);
+        if (note.Data.HasBlob && store.GetBlob(note.Id) is { } blob)
+            return TypedResults.File(blob.Data, blob.Info.ContentType, name, lastModified: note.Data.UpdatedUtc, enableRangeProcessing: true);
+        return TypedResults.File(Encoding.UTF8.GetBytes(note.Data.Markdown), "text/markdown; charset=utf-8", name,
+            lastModified: note.Data.UpdatedUtc, enableRangeProcessing: true);
+    }
+
+    private static List<SyncItem> Descendants(SyncTree tree, string id)
+    {
+        var children = tree.Items.ToLookup(i => i.ParentId);
+        var result = new List<SyncItem>();
+        var stack = new Stack<string>([id]);
+        while (stack.TryPop(out var current))
+            foreach (var child in children[current])
+            {
+                result.Add(child);
+                stack.Push(child.Id);
+            }
+        return result;
+    }
+
+    private static Guid? NoteId(string id) =>
+        id.StartsWith("note:", StringComparison.Ordinal) && Guid.TryParse(id.AsSpan(5), out var g) ? g : null;
+
+    private static string ParentPath(string path) => path.LastIndexOf('/') is var i and > 0 ? path[..i] : "";
+    private static string LastSegment(string path) => path[(path.LastIndexOf('/') + 1)..];
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static Conflict<SyncError> Conflict(string code, string message) => TypedResults.Conflict(new SyncError(code, message));
+}
