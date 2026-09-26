@@ -24,5 +24,5 @@ public static class SyncRules
         || name.EndsWith(".download", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The hint sent with an upload: where the user dropped it, with '/' separators (e.g. "Trip 2024/receipts/a.pdf").</summary>
-    public static string Hint(string relativePath) => relativePath.Replace('\', '/');
+    public static string Hint(string relativePath) => relativePath.Replace('\\', '/');
 }
