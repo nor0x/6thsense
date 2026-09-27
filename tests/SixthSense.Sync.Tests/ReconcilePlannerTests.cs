@@ -75,6 +75,23 @@ public class ReconcilePlannerTests
     }
 
     [Fact]
+    public void Items_whose_id_changed_but_are_already_in_place_are_rebound_not_recreated()
+    {
+        // The user renamed "Ideas" to "Ideas 2026" (and its subfolder moved along); user folders are identified by path on the server.
+        var tree = Tree(Folder("folder:ideas 2026", SyncIds.Root, "Ideas 2026"), Folder("folder:ideas 2026/sub", "folder:ideas 2026", "Sub"),
+            File("n1", "folder:ideas 2026/sub", "a.md"));
+        var local = new[]
+        {
+            new LocalEntry("folder:ideas", "Ideas 2026", true), new LocalEntry("folder:ideas/sub", $"Ideas 2026{S}Sub", true),
+            new LocalEntry("n1", $"Ideas 2026{S}Sub{S}a.md", false),
+        };
+        var ops = ReconcilePlanner.Plan(tree, local, Hashes(("n1", "h1")));
+
+        Assert.Equal([(SyncOpKind.Rebind, "folder:ideas 2026"), (SyncOpKind.Rebind, "folder:ideas 2026/sub")], ops.Select(o => (o.Kind, o.Id)));
+        Assert.Equal("Ideas 2026", ops[0].From);
+    }
+
+    [Fact]
     public void Tree_paths_ignore_detached_items()
     {
         var tree = Tree(Folder("t1", SyncIds.Root, "A"), File("n1", "missing", "x.pdf"));

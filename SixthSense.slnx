@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/src/desktop/">
     <Project Path="src/desktop/SixthSense.Sync/SixthSense.Sync.csproj" />
+    <Project Path="src/desktop/windows/SixthSense.Desktop.Windows/SixthSense.Desktop.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SixthSense.Api.Tests/SixthSense.Api.Tests.csproj" />

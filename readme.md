@@ -73,6 +73,30 @@ Type `@` to pick notes or imported files (or click **Ask about this** on a note)
 
 API: `POST /api/v1/ask` `{ "question": "…", "history": [{"role":"user","content":"…"}], "mode": "Local", "noteIds": ["…"] }` (`noteIds` optional) → server-sent events `sources`, `delta`…, `done` (or `error`).
 
+## Desktop folder (Windows & macOS)
+
+A **SixthSense** folder in Explorer's navigation pane (Windows, Cloud Files API) or Finder's sidebar (macOS, File Provider), like OneDrive or Dropbox — except that SixthSense decides where things go:
+
+- Drop files or whole folders **anywhere** in it. Each file is imported (converted, chunked, embedded, entity-extracted), briefly shows up in `Inbox`, and then moves into the folder that fits it best: an existing topic or a folder you made, or a new folder / subfolder when nothing fits (with a chat model). The dropped folder structure is only used as a hint and then removed.
+- The top level only holds folders. Dragging a file onto it means "file this again".
+- Everything else behaves like a synced folder: moving a file into a folder pins it there (same as dragging in the web app), renaming a topic folder renames and locks the topic, edits are uploaded, deletes (and moving out of the folder) remove the note, and notes written in the web app or by agents show up as files (`<title>.md`). Files are downloaded on first open.
+- Originals are stored **inside the knowledge file** (the markdown is what gets indexed), so the folder can be rebuilt anywhere and the web app offers "Download original". Files up to 100 MB; anything that can't be converted (images, archives, scanned PDFs) is kept and filed by its name and drop location.
+- Topic reorganization is stable: a new cluster that mostly holds an existing topic's notes keeps its id and name, so folders don't jump around. Automatic reorganization runs at most once a day.
+
+It syncs with a local knowledge file (the app runs `sixthsense serve` itself) or a SixthSense server (sign in through the browser; the app gets its own API key, revocable under **Account**).
+
+```bash
+# Windows: tray app, next to sixthsense.exe for local mode
+dotnet publish src/desktop/windows/SixthSense.Desktop.Windows -c Release -o artifacts/desktop-win
+artifacts/desktop-win/sixthsense-desktop.exe                       # settings via the tray icon
+sixthsense-desktop --headless --root C:\SixthSense --local knowledge.db   # development, logs to the console
+sixthsense-desktop --unregister                                    # remove the Explorer integration
+```
+
+macOS: `cd src/desktop/macos && xcodegen` (see `project.yml`), set your team for signing (File Provider extensions only load from a signed app with the App Group), and put the `osx-arm64` server build in `artifacts/` so it is bundled for local mode.
+
+API used by both clients: `GET /api/v1/sync/tree` (whole file tree, ETag), `GET /sync/wait?version=` (long-poll), `GET|PUT /sync/items/{id}/content`, `POST /sync/items` (upload; `hint`, `clientId`), `PATCH /sync/items/{id}` (`parentId`, `name`), `POST /sync/folders`, `DELETE /sync/items/{id}`.
+
 ## Agents
 
 MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `import_file`, `list_files`.
@@ -126,7 +150,7 @@ Or run the pieces yourself:
 ```bash
 dotnet run --project src/api --launch-profile local   # API on :5231 using data/dev.db
 npm run dev --prefix src/app/sixthsense               # UI on :5173 (proxy target: SIXTHSENSE_API, default http://127.0.0.1:5231)
-dotnet test                                           # core tests (store, chunking, ingest, retrieval, topics) + API tests (auth)
+dotnet test                                           # core, API (auth, sync) and desktop sync-planner tests
 ```
 
-Layout: `src/core/SixthSense.Core` (storage, AI, ingest, retrieval, views — the only code that touches LiteGraph), `src/api` (host, CLI, REST, MCP, auth), `src/app/sixthsense` (Svelte 5 UI), `tests/`.
+Layout: `src/core/SixthSense.Core` (storage, AI, ingest, retrieval, placement, views — the only code that touches LiteGraph), `src/api` (host, CLI, REST, MCP, auth, sync), `src/app/sixthsense` (Svelte 5 UI), `src/desktop` (`SixthSense.Sync` shared client, `windows` Cloud Files app, `macos` File Provider app), `tests/`.

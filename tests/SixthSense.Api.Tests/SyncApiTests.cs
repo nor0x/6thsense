@@ -84,9 +84,10 @@ public sealed class SyncApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var folder = (await created.Content.ReadFromJsonAsync<SyncItem>())!;
 
+        // Dropping a file on the root files it again instead of keeping it there.
         var toRoot = await Send(HttpMethod.Patch, $"/items/{file.Id}", JsonContent.Create(new SyncPatch(FileTree.RootId, null)));
-        Assert.Equal(HttpStatusCode.Conflict, toRoot.StatusCode);
-        Assert.Contains("root_files_forbidden", await toRoot.Content.ReadAsStringAsync());
+        toRoot.EnsureSuccessStatusCode();
+        Assert.Equal(FileTree.UnsortedId, (await toRoot.Content.ReadFromJsonAsync<SyncItem>())!.ParentId);
 
         var moved = await Send(HttpMethod.Patch, $"/items/{file.Id}", JsonContent.Create(new SyncPatch(folder.Id, "Hello.md")));
         moved.EnsureSuccessStatusCode();

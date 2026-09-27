@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using SixthSense.Core.Ingest;
 using SixthSense.Core.Model;
 using SixthSense.Core.Storage;
+using SixthSense.Core.Topics;
 using SixthSense.Core.Views;
 using SixthSense.Hosting;
 
@@ -97,7 +98,8 @@ public static class SyncEndpoints
         .DisableAntiforgery()
         .WithMetadata(new RequestSizeLimitAttribute(FileImportService.MaxFileSize + 1_000_000));
 
-        sync.MapPatch("/items/{id}", async Task<Results<Ok<SyncItem>, NotFound, Conflict<SyncError>>> (string id, SyncPatch patch, CurrentKnowledge k, CancellationToken ct) =>
+        // Moves and renames from Explorer / Finder. A file dropped on the root is filed again by the server (it can't stay there).
+        sync.MapPatch("/items/{id}", async Task<Results<Ok<SyncItem>, NotFound, Conflict<SyncError>>> (string id, SyncPatch patch, CurrentKnowledge k, PlacementService placement, CancellationToken ct) =>
         {
             var store = await k.StoreAsync();
             var tree = await TreeAsync(store, ct);
@@ -110,9 +112,14 @@ public static class SyncEndpoints
 
             if (item.NoteId is { } noteId)
             {
-                if (target?.Id == FileTree.RootId) return Conflict("root_files_forbidden", "Files can't be placed at the top level; SixthSense files them into folders.");
                 if (name is not null) await store.UpdateNoteDataAsync(noteId, d => d.FileName = name, ct);
-                if (target is not null)
+                if (target?.Id == FileTree.RootId)
+                {
+                    await store.UpdateNoteAsync(noteId, new NotePatch(ClearFolderPath: true), ct);
+                    await store.SetNoteTopicAsync(noteId, null, ct);
+                    await placement.PlaceAsync(store, noteId, ct);
+                }
+                else if (target is not null)
                 {
                     if (target.Id is FileTree.InboxId or FileTree.UnsortedId)
                     {

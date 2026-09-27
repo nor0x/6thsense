@@ -1,0 +1,77 @@
+# XcodeGen spec (https://github.com/yonaskolb/XcodeGen): `brew install xcodegen && xcodegen` generates SixthSense.xcodeproj.
+# Set DEVELOPMENT_TEAM (Xcode → Signing) — File Provider extensions only load from a signed app with the App Group below.
+name: SixthSense
+options:
+  bundleIdPrefix: se.6thsen
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""   # your team id
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: YES
+
+targets:
+  SixthSense:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+      - path: Shared
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: SixthSense
+        LSUIElement: true               # menu bar app, no Dock icon
+        NSHumanReadableCopyright: "6thsen.se"
+        SixthSenseAppGroup: $(TeamIdentifierPrefix)se.6thsen.desktop
+        SixthSenseKeychainGroup: $(AppIdentifierPrefix)se.6thsen.desktop
+    entitlements:
+      path: App/SixthSense.entitlements
+      properties:
+        com.apple.security.application-groups: [$(TeamIdentifierPrefix)se.6thsen.desktop]
+        keychain-access-groups: [$(AppIdentifierPrefix)se.6thsen.desktop]
+    dependencies:
+      - target: SixthSenseFileProvider
+        embed: true
+    postBuildScripts:
+      # Local mode runs the sixthsense server bundled in Contents/Helpers
+      # (dotnet publish src/api -c Release -r osx-arm64 -o artifacts/osx-arm64).
+      - name: Bundle sixthsense server
+        script: |
+          SRC="${PROJECT_DIR}/../../../artifacts/osx-$(uname -m | sed 's/x86_64/x64/')/sixthsense"
+          if [ -f "$SRC" ]; then
+            mkdir -p "${BUILT_PRODUCTS_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
+            cp "$SRC" "${BUILT_PRODUCTS_DIR}/${CONTENTS_FOLDER_PATH}/Helpers/sixthsense"
+          else
+            echo "warning: $SRC not found; local mode needs the server binary (see readme)"
+          fi
+        basedOnDependencyAnalysis: false
+
+  SixthSenseFileProvider:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: FileProvider
+      - path: Shared
+    info:
+      path: FileProvider/Info.plist
+      properties:
+        CFBundleDisplayName: SixthSense
+        SixthSenseAppGroup: $(TeamIdentifierPrefix)se.6thsen.desktop
+        SixthSenseKeychainGroup: $(AppIdentifierPrefix)se.6thsen.desktop
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
+          NSExtensionFileProviderSupportsEnumeration: true
+    entitlements:
+      path: FileProvider/SixthSenseFileProvider.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: [$(TeamIdentifierPrefix)se.6thsen.desktop]
+        keychain-access-groups: [$(AppIdentifierPrefix)se.6thsen.desktop]

@@ -3,7 +3,7 @@ namespace SixthSense.Sync;
 /// <summary>A synced item found on disk: its server id (stored in the placeholder), where it is, and whether it has local edits.</summary>
 public sealed record LocalEntry(string Id, string RelativePath, bool IsFolder, bool InSync = true);
 
-public enum SyncOpKind { DeleteFile, CreateFolder, MoveFolder, CreateFile, MoveFile, UpdateFile, DeleteFolder }
+public enum SyncOpKind { DeleteFile, CreateFolder, MoveFolder, Rebind, CreateFile, MoveFile, UpdateFile, DeleteFolder }
 
 /// <param name="From">Current relative path (moves, updates, deletes).</param>
 /// <param name="To">Target relative path (creates, moves).</param>
@@ -13,6 +13,8 @@ public sealed record SyncOp(SyncOpKind Kind, string Id, string? From, string? To
 /// Computes what to do on disk so the local folder matches the server tree. Pure: the platform engine
 /// scans placeholders into <see cref="LocalEntry"/>s, runs the ops in order and re-plans on the next change.
 /// Order: stale files go first, then folders parents-first, then files, then stale folders deepest-first.
+/// An item whose id changed on the server (user folders are identified by their path) but that is already at the
+/// right place on disk is <see cref="SyncOpKind.Rebind"/>-ed to the new id instead of being recreated.
 /// </summary>
 public static class ReconcilePlanner
 {
@@ -34,10 +36,24 @@ public static class ReconcilePlanner
             current.Remove(e.Id);
         }
 
+        // Local items the server no longer knows by their id: candidates for a rebind (usually few).
+        var orphans = current.Values.Where(e => !server.Contains(e.Id) && keep?.Contains(e.Id) != true).Select(e => e.Id).ToHashSet();
+
         // 2./3. folders, then files, in creation order
         foreach (var item in server.CreationOrder())
         {
             var target = server.RelativePath(item.Id)!;
+            if (!current.ContainsKey(item.Id) && orphans.Select(o => current[o])
+                    .FirstOrDefault(o => o.IsFolder == item.IsFolder && string.Equals(o.RelativePath, target, StringComparison.OrdinalIgnoreCase)) is { } orphan)
+            {
+                orphans.Remove(orphan.Id);
+                ops.Add(new SyncOp(SyncOpKind.Rebind, item.Id, orphan.RelativePath, target, item));
+                current.Remove(orphan.Id);
+                current[item.Id] = orphan with { Id = item.Id };
+                if (!item.IsFolder && orphan.InSync && appliedHashes.GetValueOrDefault(orphan.Id) != item.ContentHash)
+                    ops.Add(new SyncOp(SyncOpKind.UpdateFile, item.Id, target, target, item));
+                continue;
+            }
             if (!current.TryGetValue(item.Id, out var entry))
             {
                 ops.Add(new SyncOp(item.IsFolder ? SyncOpKind.CreateFolder : SyncOpKind.CreateFile, item.Id, null, target, item));
