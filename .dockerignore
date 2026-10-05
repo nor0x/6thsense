@@ -11,3 +11,4 @@ artifacts/
 .vscode/
 .env
 *.db
+appsettings.Azure.json

@@ -1,0 +1,85 @@
+# Configuration
+
+Every setting has a JSON path (as in [`appsettings.json`](../src/api/appsettings.json)) and an environment variable name: prefix `SIXTHSENSE_` and replace each `:` with `__`. For example, `Email:Resend:ApiKey` becomes `SIXTHSENSE_Email__Resend__ApiKey`.
+
+Sources are applied in this order, and later ones win ([`AppFactory.cs:17`](../src/api/Hosting/AppFactory.cs#L17)):
+
+1. `appsettings.json`, which ships inside the binary and the image. Only non-secret defaults belong here.
+2. `~/.sixthsense/config.json`
+3. `sixthsense.json` next to the knowledge file (local mode only)
+4. `SIXTHSENSE_*` environment variables. This is how the container, `.env` and Azure App Service settings work.
+
+Secrets (the Resend and AI keys) only ever go into environment variables. Never put them in `appsettings.json`, which is committed and baked into the image.
+
+## Hosted server (`sixthsense host`)
+
+| Environment variable | Default | Required | Used in | Where to get the value |
+|---|---|---|---|---|
+| `SIXTHSENSE_Hosted__PublicUrl` | – | **yes**, outside Development | Startup check [`HostedAuth.cs:37`](../src/api/Hosting/HostedAuth.cs#L37). Base URL of magic links [`AuthEndpoints.cs:110`](../src/api/Endpoints/AuthEndpoints.cs#L110). | The origin users type in the browser, with `https://` and no trailing slash. On Azure, use App Service → **Overview** → *Default domain* (`https://sixthsense-5821.azurewebsites.net`), or a domain bound under **Custom domains** (`https://6thsen.se`). |
+| `SIXTHSENSE_AllowedHosts` | `*` | recommended | ASP.NET Core host filtering, built into the web host. Requests with any other `Host` header get a 400. | Host names only, with no scheme or port, separated by `;`. For example `sixthsense-5821.azurewebsites.net;6thsen.se`. Keep it in sync with `PublicUrl` and custom domains. |
+| `SIXTHSENSE_Hosted__TrustProxy` | `false` (`true` in the image) | yes, behind a proxy | Forwarded headers [`HostedAuth.cs:88`](../src/api/Hosting/HostedAuth.cs#L88) | `true` on App Service: TLS ends at Azure's front end, which forwards `X-Forwarded-Proto`. Without it the app thinks requests are plain HTTP. |
+| `SIXTHSENSE_Hosted__UsersFile` | `data/users.db` (`/data/users.db` in the image) | yes | [`UserDirectory.cs:34`](../src/api/Hosting/UserDirectory.cs#L34): SQLite file with accounts, API-key hashes and pending sign-in tokens | Fixed path on persistent storage. On App Service: `/home/data/users.db`. |
+| `SIXTHSENSE_Hosted__KeysDir` | `data/keys` (`/data/keys` in the image) | yes | [`HostedAuth.cs:56`](../src/api/Hosting/HostedAuth.cs#L56): ASP.NET Data Protection keys that encrypt session cookies. Losing them signs everyone out. | Fixed path on persistent storage. On App Service: `/home/data/keys`. |
+| `SIXTHSENSE_Storage__Root` | `data/users` (`/data/users` in the image) | yes | [`KnowledgeFileRegistry.cs:42`](../src/core/SixthSense.Core/Storage/KnowledgeFileRegistry.cs#L42): one knowledge file `<userId>.db` per user | Fixed path on persistent storage. On App Service: `/home/data/users`. |
+
+Relative paths are resolved against the working directory (`/app` in the image). That folder is not persistent, and the app user can't write to it.
+
+## Email (magic-link sign-in)
+
+| Environment variable | Default | Required | Used in | Where to get the value |
+|---|---|---|---|---|
+| `SIXTHSENSE_Email__Resend__ApiKey` | empty | **yes**, for real sign-ins | [`HostedAuth.cs:46`](../src/api/Hosting/HostedAuth.cs#L46) picks the sender. [`Email.cs:35`](../src/api/Hosting/Email.cs#L35) sends it as the Bearer token to `api.resend.com`. **When it's empty, links are only written to the log** ([`Email.cs:50`](../src/api/Hosting/Email.cs#L50)), so nobody receives an email. | [resend.com](https://resend.com) → **API Keys** → *Create API Key*, permission *Sending access* (optionally limited to your domain). It starts with `re_` and is shown only once. |
+| `SIXTHSENSE_Email__From` | `6thsense <login@6thsen.se>` | no | [`Email.cs:33`](../src/api/Hosting/Email.cs#L33) | Any address on a domain that is **verified** in Resend → **Domains** → *Add domain*. Then add the DKIM/SPF (and optional DMARC) DNS records it shows at your DNS provider and wait for *Verified*. Resend rejects mail from unverified domains (the error is in the log). |
+
+## AI providers
+
+Chat and embeddings are configured separately ([`AiProviders.cs`](../src/core/SixthSense.Core/AI/AiProviders.cs)). If either one is missing or broken, the error is logged and that part is switched off: no embeddings means keyword search only, and no chat means no entity extraction, topic names or answers. Startup logs a line like `AI chat: OpenAI gpt-6-luna; embeddings: disabled`. Check it after deploying.
+
+| Environment variable | Default | Used in | Where to get the value |
+|---|---|---|---|
+| `SIXTHSENSE_Ai__Chat__Provider` | `OpenAI` | [`AiProviders.cs:69`](../src/core/SixthSense.Core/AI/AiProviders.cs#L69) | One of `OpenAI`, `Anthropic`, `AzureFoundry`, `OpenRouter`, `Ollama`, `None` |
+| `SIXTHSENSE_Ai__Chat__Model` | `gpt-6-luna` | same | Model id from the provider. For Azure Foundry, use the *deployment name*. |
+| `SIXTHSENSE_Ai__Chat__ApiKey` | empty | [`AiProviders.cs:74`](../src/core/SixthSense.Core/AI/AiProviders.cs#L74), [`:102`](../src/core/SixthSense.Core/AI/AiProviders.cs#L102) | See the table below. **Required for every provider except Ollama.** |
+| `SIXTHSENSE_Ai__Chat__Endpoint` | – | [`AiProviders.cs:94`](../src/core/SixthSense.Core/AI/AiProviders.cs#L94) | Only for `AzureFoundry` (required), `Ollama`, or an OpenAI-compatible proxy. Leave it unset otherwise; an empty string is not valid. |
+| `SIXTHSENSE_Ai__Embeddings__Provider` | `OpenAI` | [`AiProviders.cs:80`](../src/core/SixthSense.Core/AI/AiProviders.cs#L80) | As for chat, but `Anthropic` has no embeddings API |
+| `SIXTHSENSE_Ai__Embeddings__Model` | `text-embedding-3-large` | same | Changing it re-embeds every note |
+| `SIXTHSENSE_Ai__Embeddings__ApiKey` | empty | same | As for chat. With the same provider it can be the same key. |
+| `SIXTHSENSE_Ai__Embeddings__Endpoint` | – | same | As for chat |
+
+| Provider | API key from | Endpoint |
+|---|---|---|
+| OpenAI | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) → *Create new secret key* (`sk-…`; the project needs billing) | – |
+| Anthropic (chat only) | [console.anthropic.com](https://console.anthropic.com) → **Settings → API Keys** (`sk-ant-…`) | – |
+| AzureFoundry | Azure portal → your Azure OpenAI / AI Foundry resource → **Keys and Endpoint** → *KEY 1* | Same page, e.g. `https://<resource>.openai.azure.com` (`/openai/v1` is appended automatically) |
+| OpenRouter | [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) (`sk-or-…`) | Defaults to `https://openrouter.ai/api/v1` |
+| Ollama | none | URL of your Ollama server. It must be reachable from Azure; `localhost` won't work there. |
+
+## Azure App Service platform settings
+
+These aren't read by SixthSense itself.
+
+| Setting | Value | Why |
+|---|---|---|
+| `WEBSITES_PORT` | `8080` | Tells App Service which container port to route traffic to |
+| `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | Mounts the persistent `/home` share into the container. Without it, all data is lost on restart. |
+| `ASPNETCORE_HTTP_PORTS` | `8080` | Kestrel's port. The image already sets it, so this is only explicit. |
+
+Note: `/home` is a network share (Azure Storage). That's fine for a small number of users. If you see SQLite locking errors under load, move the data to a Premium plan or a dedicated Azure Files mount.
+
+## Deploying the settings to Azure
+
+[`azure-appsettings.ps1`](../azure-appsettings.ps1) builds every setting above from `src/api/appsettings.json` (defaults) plus `appsettings.Azure.json` (Azure paths and secrets; git-ignored and never copied into the image), checks them, and sets them with the Azure CLI:
+
+```powershell
+az login
+./azure-appsettings.ps1            # first run creates appsettings.Azure.json from the example; fill in ResourceGroup and the keys
+./azure-appsettings.ps1 -WhatIf    # shows each setting (new/changed/same, secrets masked) and changes nothing
+./azure-appsettings.ps1            # apply; the app restarts
+./azure-appsettings.ps1 -Prune     # also remove SIXTHSENSE_* settings that are no longer in the files
+```
+
+If the app isn't found, `az` is pointed at another subscription. Switch with `az account set -s <subscription>`.
+
+### Pitfall: Git Bash rewrites paths
+
+Running `az webapp config appsettings set --settings SIXTHSENSE_Hosted__KeysDir=/home/data/keys` from Git Bash (including the copies bundled with Fork or VS Code) stores `C:/Program Files/Git/home/data/keys`. MSYS rewrites anything that looks like a POSIX path into a Windows path. Inside the Linux container that becomes a relative path under `/app`, which is not persistent. Use the script, PowerShell, or `MSYS_NO_PATHCONV=1 az …`.

@@ -485,6 +485,9 @@ $RECYCLE.BIN/
 data/
 *.db
 
+# Azure App Service settings with secrets (template: appsettings.Azure.example.json)
+appsettings.Azure.json
+
 # Personal setup notes (not for the repo)
 setup-todo.txt
 
