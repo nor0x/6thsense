@@ -54,6 +54,8 @@
 
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
+/* dvh follows the mobile browser's collapsing URL bar, so bottom-docked UI (the Ask bar) stays on screen. */
+@supports (height: 100dvh) { html, body, #app { height: 100dvh; } }
 body { background: var(--bg); overflow: hidden; }
 
 :focus-visible { outline: 1.5px dotted var(--text); outline-offset: 2px; }
@@ -130,3 +132,15 @@ kbd {
 .prose a.wikilink.missing { color: var(--muted); }
 .prose table { border-collapse: collapse; }
 .prose th, .prose td { border: 1px solid var(--border); padding: 4px 8px; }
+.prose table { display: block; max-width: 100%; overflow-x: auto; }
+
+/* Touch screens: no hover, so no keyboard hints. */
+@media (hover: none) {
+  kbd { display: none; }
+}
+
+/* Phones. Keep this breakpoint in sync with the components' own (max-width: 760px) rules. */
+@media (max-width: 760px) {
+  /* iOS zooms into any field under 16px on focus. */
+  input, textarea, select { font-size: 16px; }
+}

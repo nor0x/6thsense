@@ -113,5 +113,9 @@
   .entities { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 12px; }
   .chip { font-size: 12px; padding: 1px 10px; border-radius: var(--pill); border: 1px solid var(--border); }
   .bar { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 6px 12px; border-top: 1px solid var(--border); }
+  @media (max-width: 760px) {
+    .backdrop { padding: max(8px, env(safe-area-inset-top)) 8px 8px; }
+    .palette { width: 100%; max-height: calc(100dvh - 16px); }
+  }
   .context { margin: 0; max-height: 30vh; overflow: auto; padding: 12px 16px; font-family: var(--mono); font-size: 12px; background: var(--panel-2); border-top: 1px solid var(--border); white-space: pre-wrap; }
 </style>

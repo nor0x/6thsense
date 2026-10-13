@@ -119,5 +119,9 @@
   code { font-family: var(--mono); font-size: 12px; }
   .snippet { position: relative; }
   .snippet pre { margin: 0; padding: 12px; background: var(--panel-2); border-radius: 8px; font-family: var(--mono); font-size: 12px; overflow: auto; }
+  @media (max-width: 760px) {
+    .backdrop { padding: max(8px, env(safe-area-inset-top)) 8px 8px; }
+    .panel { max-height: calc(100dvh - 16px); padding: 16px; }
+  }
   .snippet button { position: absolute; top: 8px; right: 8px; padding: 2px 10px; }
 </style>

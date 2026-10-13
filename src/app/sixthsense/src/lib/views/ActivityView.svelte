@@ -315,7 +315,8 @@
   .more { display: flex; justify-content: center; padding: 16px 0; }
 
   @media (max-width: 760px) {
-    header, .summary { padding-left: 16px; padding-right: 16px; }
+    header, .summary { padding-left: 12px; padding-right: 12px; }
+    header h2 { display: none; }
     .body { padding: 4px 12px 24px; }
     header input { flex: 1; width: auto; min-width: 120px; }
     .summary .tools { margin-left: 0; }

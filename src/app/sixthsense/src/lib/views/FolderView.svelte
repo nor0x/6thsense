@@ -186,6 +186,19 @@
     overflow: auto;
     padding: 8px 10px 40px;
   }
+  @media (max-width: 760px) {
+    header {
+      padding: 8px 12px;
+      justify-content: flex-end;
+    }
+    h2,
+    .hint {
+      display: none;
+    }
+    .tree {
+      padding: 6px 6px 40px;
+    }
+  }
   .tree.drag {
     outline: 1px dashed var(--text);
     outline-offset: -6px;

@@ -11,6 +11,10 @@
   let input: HTMLTextAreaElement | undefined = $state()
   let scroller: HTMLDivElement | undefined = $state()
   let height = $state(readHeight())
+  // Phones: the placeholder must fit on one line beside the mode switch and the Ask button.
+  const narrowQuery = typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 760px)') : null
+  let narrow = $state(narrowQuery?.matches ?? false)
+  narrowQuery?.addEventListener('change', e => (narrow = e.matches))
   let resizing = false
   let expandedSources = $state(new Set<number>())
 
@@ -181,9 +185,9 @@
     <div class="resizer" role="separator" aria-orientation="horizontal" onpointerdown={startResize} onpointermove={onResize} onpointerup={endResize}></div>
     <header>
       <strong>Ask your knowledge</strong>
-      <span class="muted small">{askState.messages.filter(m => m.role === 'user').length} question(s) · this session only</span>
+      <span class="muted small count">{askState.messages.filter(m => m.role === 'user').length} question(s) · this session only</span>
       <span class="spacer"></span>
-      <button class="ghost small" onclick={() => askState.clear()}>New conversation</button>
+      <button class="ghost small" onclick={() => askState.clear()}>New<span class="wide"> conversation</span></button>
       <button class="ghost small" title="Collapse (Esc)" onclick={() => (askState.open = false)}>▾</button>
     </header>
     <div class="convo" bind:this={scroller} style:height="{height}px">
@@ -279,6 +283,7 @@
       rows="1"
       placeholder={askState.scope.length
         ? `Ask about ${askState.scope.length === 1 ? (askState.scope[0].fileName ?? askState.scope[0].title) : `${askState.scope.length} files`}…`
+        : narrow ? (askState.messages.length ? 'Ask a follow-up…' : 'Ask anything…')
         : askState.messages.length ? 'Ask a follow-up… (@ to pick files)' : 'Ask your knowledge anything… (@ to pick files)'}
       onkeydown={onKey}
       oninput={() => { autosize(); updateMention() }}
@@ -351,4 +356,19 @@
   .bar > button { height: 36px; }
   .hint { align-self: center; }
   @media (max-width: 700px) { .hint { display: none; } }
+
+  @media (max-width: 760px) {
+    .resizer, .count, .wide { display: none; }
+    header { padding: 8px 12px; }
+    .convo { padding: 12px; max-height: 55dvh; }
+    .question { max-width: 90%; }
+    .sources { grid-template-columns: minmax(0, 1fr); }
+    .scope { padding: 8px 12px 0; }
+    .chip { max-width: 100%; }
+    .bar { gap: 6px; padding: 8px 10px max(8px, env(safe-area-inset-bottom)); }
+    .mentions { left: 10px; width: calc(100% - 20px); }
+    .seg button { padding: 4px 6px; }
+    .bar > button { padding: 0 12px; }
+    textarea { min-width: 0; padding: 7px 12px; }
+  }
 </style>

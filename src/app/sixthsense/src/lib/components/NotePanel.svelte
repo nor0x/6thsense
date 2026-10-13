@@ -16,6 +16,11 @@
   let folder = $state('')
   let saving = $state(false)
   let mode = $state<Mode>(readMode())
+  // Side-by-side panes don't fit on a phone: split falls back to edit there (the saved choice is kept for wider screens).
+  const narrowQuery = typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 760px)') : null
+  let narrow = $state(narrowQuery?.matches ?? false)
+  narrowQuery?.addEventListener('change', e => (narrow = e.matches))
+  const shownMode = $derived<Mode>(narrow && mode === 'split' ? 'edit' : mode)
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let loadedId: string | null = null
 
@@ -107,11 +112,11 @@
       <input class="title" bind:value={title} onblur={saveTitle} onkeydown={e => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Title" />
       <div class="actions">
         <div class="seg" role="group" aria-label="Editor mode">
-          {#each ['edit', 'split', 'preview'] as const as m}
-            <button class:active={mode === m} onclick={() => setMode(m)}>{m[0].toUpperCase() + m.slice(1)}</button>
+          {#each (narrow ? ['edit', 'preview'] : ['edit', 'split', 'preview']) as Mode[] as m}
+            <button class:active={shownMode === m} onclick={() => setMode(m)}>{m[0].toUpperCase() + m.slice(1)}</button>
           {/each}
         </div>
-        <button class="ask-this" title="Ask questions about this {fileName ? 'file' : 'note'} (Ctrl J)" onclick={() => note && askState.askAbout({ id: note.id, title: note.title, fileName })}>Ask about this</button>
+        <button class="ask-this" title="Ask questions about this {fileName ? 'file' : 'note'} (Ctrl J)" onclick={() => note && askState.askAbout({ id: note.id, title: note.title, fileName })}>{narrow ? 'Ask' : 'Ask about this'}</button>
         {#if fileName}
           <button class="icon" title="Download original file" aria-label="Download original file"
             onclick={() => note && download(`/notes/${note.id}/file`, fileName ?? 'file').catch(e => app.notify(String(e)))}>⤓</button>
@@ -138,11 +143,11 @@
       <div class="error">● Indexing failed: {note.ingestError}</div>
     {/if}
 
-    <div class="body" class:split={mode === 'split'}>
-      {#if mode !== 'preview'}
+    <div class="body" class:split={shownMode === 'split'}>
+      {#if shownMode !== 'preview'}
         <div class="pane editor-pane"><Editor value={markdown} onchange={onEdit} /></div>
       {/if}
-      {#if mode !== 'edit'}
+      {#if shownMode !== 'edit'}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="pane prose preview" onclick={onPreviewClick}>{@html html}</div>
       {/if}
@@ -194,4 +199,21 @@
   .chip { padding: 2px 10px; border-radius: var(--pill); font-size: 12px; background: var(--panel); border: 1px solid var(--border); }
   span.chip { box-shadow: none; }
   .chip.entity small { margin-left: 4px; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    header { flex-wrap: wrap; padding: max(10px, env(safe-area-inset-top)) 12px 4px; row-gap: 4px; }
+    .title { flex-basis: 100%; font-size: 18px; }
+    .actions { flex: 1; }
+    .actions .seg { margin-right: auto; }
+    .icon, .ask-this { height: 36px; }
+    .icon { width: 36px; }
+    .meta { padding: 0 12px 8px; gap: 8px 12px; }
+    .folder { flex: 1; min-width: 0; }
+    .folder input { flex: 1; width: auto; min-width: 0; }
+    .state { margin-left: 0; }
+    .error { margin: 0 12px 8px; }
+    .pane { padding: 0 8px; }
+    .preview { padding: 12px 16px; }
+    footer { padding: 8px 12px max(12px, env(safe-area-inset-bottom)); }
+  }
 </style>

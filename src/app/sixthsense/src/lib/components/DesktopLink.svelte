@@ -71,4 +71,5 @@
   h2 { font-size: 15px; margin: 0; }
   p { margin: 0; line-height: 1.5; }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
+  @media (max-width: 760px) { .backdrop { padding-top: max(16px, env(safe-area-inset-top)); } }
 </style>

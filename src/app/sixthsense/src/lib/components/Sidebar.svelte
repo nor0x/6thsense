@@ -21,7 +21,13 @@
   }
 </script>
 
-<nav class="sidebar">
+<svelte:window onkeydown={e => { if (e.key === 'Escape' && app.navOpen) app.navOpen = false }} />
+
+{#if app.navOpen}
+  <button class="scrim" aria-label="Close menu" tabindex="-1" onclick={() => (app.navOpen = false)}></button>
+{/if}
+
+<nav class="sidebar" class:open={app.navOpen}>
   <div class="brand">
     <img src="/favicon.svg" alt="" width="24" height="24" />
     <div>
@@ -31,7 +37,7 @@
     <button class="theme" title="Theme: {app.theme} (click to change)" aria-label="Theme: {app.theme}" onclick={() => app.cycleTheme()}>{themeIcon[app.theme]}</button>
   </div>
 
-  <button class="search" onclick={() => (app.paletteOpen = true)}>
+  <button class="search" onclick={() => { app.navOpen = false; app.paletteOpen = true }}>
     <span>Search knowledge…</span><kbd>Ctrl K</kbd>
   </button>
   <button class="primary new" onclick={() => app.createNote()}>+ New note</button>
@@ -73,7 +79,7 @@
       <button class="ghost small" class:dev-active={app.view === 'activity'} onclick={() => app.setView('activity')} title="What agents and AI models did with your knowledge">Activity</button>
       <button class="ghost small" class:dev-active={app.view === 'dev'} onclick={() => app.setView('dev')} title="Raw tables, graph and SQL as stored in the knowledge file">Developer</button>
       {#if app.me?.mode === 'hosted'}
-        <button class="ghost small" onclick={() => (accountOpen = true)} title="Your account, API keys and MCP setup">Account</button>
+        <button class="ghost small" onclick={() => { app.navOpen = false; accountOpen = true }} title="Your account, API keys and MCP setup">Account</button>
       {/if}
     </div>
   </div>
@@ -114,4 +120,17 @@
   .tools button { padding: 3px 10px; color: var(--muted); }
   .tools button:hover, .tools button.dev-active { color: var(--text); }
   .tools button.dev-active { text-decoration: underline; text-underline-offset: 4px; }
+  .scrim { display: none; }
+
+  /* Phones: the sidebar becomes a drawer, opened from the top bar in App.svelte. */
+  @media (max-width: 760px) {
+    .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(300px, 85vw); padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility 0s .2s; box-shadow: none; }
+    .sidebar.open { transform: none; visibility: visible; transition: transform .2s ease; box-shadow: var(--shadow); }
+    .scrim { display: block; position: fixed; inset: 0; z-index: 39; border: 0; border-radius: 0; padding: 0; background: rgb(0 0 0 / .35); box-shadow: none; cursor: default; }
+    .scrim:hover { box-shadow: none; }
+    .nav { padding: 9px 10px; font-size: 15px; }
+    .recent-item { font-size: 14px; }
+    .tools { gap: 4px; }
+    .tools button { padding: 7px 12px; }
+  }
 </style>

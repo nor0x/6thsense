@@ -188,4 +188,12 @@
   .small { font-size: 12px; }
   .close { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; padding: 0; }
   .note { display: block; width: 100%; text-align: left; padding: 3px 6px; font-size: 13px; }
+
+  @media (max-width: 760px) {
+    header { padding: 8px 12px; gap: 6px 12px; }
+    h2, .legend { display: none; }
+    .count { margin-left: 0; }
+    .entity { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 50%; }
+    .note { padding: 6px; font-size: 14px; }
+  }
 </style>

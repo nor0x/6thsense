@@ -20,6 +20,8 @@ class AppState {
   view = $state<ViewName>('folders')
   selectedNoteId = $state<Guid | null>(null)
   paletteOpen = $state(false)
+  /** The sidebar drawer on narrow screens; picking a view or note closes it. */
+  navOpen = $state(false)
   /** Bumped whenever knowledge changes; views re-fetch when it changes. */
   revision = $state(0)
   toast = $state<string | null>(null)
@@ -96,11 +98,13 @@ class AppState {
 
   setView(view: ViewName) {
     this.view = view
+    this.navOpen = false
     this.writeHash()
   }
 
   openNote(id: Guid | null) {
     this.selectedNoteId = id
+    this.navOpen = false
     this.writeHash()
   }
 

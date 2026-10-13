@@ -96,4 +96,11 @@
   .note.highlight { color: var(--text); font-weight: 600; text-decoration: underline dotted 1.5px; text-underline-offset: 4px; }
   .note.highlight .doc { color: var(--text); }
   .doc { color: var(--muted); font-size: 11px; }
+
+  /* Touch: no hover to reveal the add button, and rows need room for a finger. */
+  @media (hover: none) {
+    .add { opacity: 1; width: 32px; height: 32px; }
+    .twisty { width: 32px; height: 32px; }
+    .row { min-height: 38px; }
+  }
 </style>

@@ -67,6 +67,9 @@
     await api.saveCanvas(positions)
     nodes = nodes.map(n => ({ ...n, position: positions[n.id] ?? n.position }))
   }
+
+  // Touch screens have no reliable double-click: a tap opens the note (dragging still moves it).
+  const touch = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches
 </script>
 
 <section class="canvas">
@@ -89,7 +92,7 @@
         nodesConnectable={false}
         deleteKey={null}
         onnodedragstop={({ nodes: moved }) => savePositions(moved)}
-        onnodeclick={({ node, event }) => { if ((event as MouseEvent).detail >= 2) app.openNote(node.id) }}
+        onnodeclick={({ node, event }) => { if ((event as MouseEvent).detail >= 2 || touch) app.openNote(node.id) }}
       >
         <Background gap={24} />
         <Controls showLock={false} />
@@ -109,5 +112,10 @@
   .stage :global(.svelte-flow__controls) { box-shadow: var(--shadow-md); border-radius: var(--pill); overflow: hidden; }
   .stage :global(.svelte-flow__controls-button) { background: var(--panel); border-color: var(--border); color: var(--text); fill: var(--text); box-shadow: none; }
   .stage :global(.svelte-flow__controls-button:hover) { background: var(--panel-2); }
+  @media (max-width: 760px) {
+    header { padding: 8px 12px; justify-content: flex-end; }
+    h2, .hint { display: none; }
+    .stage :global(.svelte-flow__minimap) { display: none; }
+  }
   .stage :global(.svelte-flow__minimap) { background: var(--panel); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-md); }
 </style>

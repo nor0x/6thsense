@@ -282,4 +282,18 @@
   .inspect-head button { padding: 3px 10px; }
   .close { width: 26px; height: 26px; padding: 0 !important; }
   pre { margin: 0; padding: 12px 16px; overflow: auto; flex: 1; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* Phones: the table list becomes a scrolling strip above the rows. */
+  @media (max-width: 760px) {
+    header { padding: 8px 12px; gap: 8px 12px; }
+    h2 { display: none; }
+    .note { margin-left: 0; }
+    .tables { flex-direction: column; }
+    .list { width: auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--border); padding: 6px 8px; gap: 4px; flex-shrink: 0; }
+    .item { flex-shrink: 0; }
+    .item .name { overflow: visible; }
+    .filters { padding: 8px 12px; }
+    .sql textarea { margin: 0 12px; }
+    .inspect { left: 8px; right: 8px; top: 8px; bottom: 8px; width: auto; }
+  }
 </style>

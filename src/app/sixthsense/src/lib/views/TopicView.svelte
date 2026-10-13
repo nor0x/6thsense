@@ -287,4 +287,11 @@
   text.topic { font-weight: 650; }
   .info { position: absolute; left: 16px; bottom: 16px; max-width: 360px; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 12px 16px; box-shadow: var(--shadow-md); font-size: 13px; }
   .info p { margin: 6px 0 0; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    header { padding: 6px 8px; gap: 6px; }
+    .crumbs { overflow-x: auto; scrollbar-width: none; }
+    .crumbs button { flex-shrink: 0; white-space: nowrap; }
+    .info { left: 8px; right: 8px; bottom: 8px; max-width: none; }
+  }
 </style>

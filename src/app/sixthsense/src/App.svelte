@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { app, externalDragKind } from './lib/state.svelte'
+  import { app, externalDragKind, VIEWS } from './lib/state.svelte'
   import Sidebar from './lib/components/Sidebar.svelte'
   import NotePanel from './lib/components/NotePanel.svelte'
   import CommandPalette from './lib/components/CommandPalette.svelte'
@@ -23,6 +23,8 @@
   }
 
   onMount(() => { app.init() })
+
+  const viewLabel = $derived(VIEWS.find(v => v.id === app.view)?.label ?? (app.view === 'dev' ? 'Developer' : 'Activity'))
 
   function onKey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); app.paletteOpen = !app.paletteOpen }
@@ -96,6 +98,12 @@
 {:else}
   <div class="shell">
     <Sidebar />
+    <header class="topbar">
+      <button class="ghost tb" aria-label="Open menu" aria-expanded={app.navOpen} onclick={() => (app.navOpen = true)}>☰</button>
+      <strong>{viewLabel}</strong>
+      <button class="ghost tb" aria-label="Search knowledge" onclick={() => (app.paletteOpen = true)}>⌕</button>
+      <button class="tb primary" aria-label="New note" onclick={() => app.createNote()}>+</button>
+    </header>
     <main>
       <div class="view">
         {#if app.view === 'folders'}<FolderView />
@@ -141,10 +149,20 @@
   .drop { position: fixed; inset: 12px; z-index: 90; pointer-events: none; border: 2px dashed var(--muted); border-radius: var(--radius); background: color-mix(in srgb, var(--bg) 55%, transparent); display: grid; place-items: center; }
   .drop-card { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px 28px; max-width: min(420px, calc(100vw - 56px)); font-size: 13px; }
   .drop-card strong { font-size: 15px; }
-  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 18px; border-radius: var(--pill); box-shadow: var(--shadow); z-index: 100; font-size: 13px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 18px; border-radius: var(--pill); box-shadow: var(--shadow); z-index: 100; font-size: 13px; max-width: calc(100vw - 32px); }
+  .topbar { display: none; }
 
   @media (max-width: 900px) {
     .note { position: fixed; inset: 0; width: auto !important; z-index: 20; }
     .resizer { display: none; }
+  }
+
+  @media (max-width: 760px) {
+    .shell { flex-direction: column; }
+    .topbar { display: flex; align-items: center; gap: 4px; padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); border-bottom: 1px solid var(--border); background: var(--panel); flex-shrink: 0; }
+    .topbar strong { flex: 1; min-width: 0; padding-left: 4px; font-size: 15px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tb { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; font-size: 18px; flex-shrink: 0; }
+    main { min-height: 0; }
+    .toast { bottom: 84px; }
   }
 </style>
