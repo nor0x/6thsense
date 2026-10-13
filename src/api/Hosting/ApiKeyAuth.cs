@@ -13,6 +13,8 @@ public sealed class ApiKeyAuthHandler(
     UserDirectory users) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "ApiKey";
+    public const string KeyIdClaim = "ss:key_id";
+    public const string KeyLabelClaim = "ss:key_label";
 
     /// <summary>True when the request carries API-key credentials (so it should be authenticated by this scheme).</summary>
     public static bool HasApiKey(HttpRequest request) =>
@@ -27,10 +29,9 @@ public sealed class ApiKeyAuthHandler(
         else if (Request.Headers.TryGetValue("X-Api-Key", out var header)) key = header.ToString();
         if (string.IsNullOrEmpty(key)) return Task.FromResult(AuthenticateResult.NoResult());
 
-        var user = users.FindByKey(key);
-        if (user is null) return Task.FromResult(AuthenticateResult.Fail("Invalid API key."));
+        if (users.FindKey(key) is not var (user, keyId, keyLabel)) return Task.FromResult(AuthenticateResult.Fail("Invalid API key."));
 
-        var identity = new ClaimsIdentity(HostedAuth.Claims(user), SchemeName);
+        var identity = new ClaimsIdentity(HostedAuth.Claims(user).Append(new Claim(KeyIdClaim, keyId)).Append(new Claim(KeyLabelClaim, keyLabel)), SchemeName);
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
 }

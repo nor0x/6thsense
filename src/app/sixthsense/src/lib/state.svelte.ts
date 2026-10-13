@@ -3,8 +3,8 @@ import { api, ApiError, auth, importFiles, type Guid, type Me, type NoteSummary,
 export type Theme = 'system' | 'light' | 'dark'
 const THEME_KEY = 'sixthsense.theme'
 
-/** 'dev' (raw database contents) is reached from the sidebar footer, not the main views list. */
-export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'dev'
+/** 'activity' (what agents did) and 'dev' (raw database contents) are reached from the sidebar footer, not the main views list. */
+export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'activity' | 'dev'
 export const VIEWS: { id: ViewName; label: string; hint: string }[] = [
   { id: 'folders', label: 'Explorer', hint: 'Explorer tree that adapts to your topics' },
   { id: 'topics', label: 'Topics', hint: 'Nested topic clusters' },
@@ -163,7 +163,7 @@ class AppState {
 
   private readHash() {
     const [, view, note] = location.hash.split('/')
-    if (view === 'dev' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
+    if (view === 'dev' || view === 'activity' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
     this.selectedNoteId = note || null
   }
 

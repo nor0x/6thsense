@@ -49,7 +49,7 @@ public static class AppFactory
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 
-        builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<KnowledgeTools>();
+        builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<KnowledgeTools>().WithActivityLog();
 
         if (local)
         {
@@ -67,15 +67,22 @@ public static class AppFactory
             app.UseCors();
         }
 
-        if (!local) app.UseHostedAuth();
+        if (!local)
+        {
+            app.UseHostedAuth();
+            app.UseApiActivity();
+        }
 
         app.MapGet("/healthz", () => TypedResults.Ok("ok")).AllowAnonymous();
         var api = app.MapKnowledgeApi();
+        var activity = api.MapActivityApi();
         var mcpEndpoint = app.MapMcp("/mcp");
         if (!local)
         {
             app.MapAuthApi();
             api.MapApiKeys();
+            // An agent's key can't read or wipe its own trail.
+            activity.RequireAuthorization(HostedAuth.SessionOnly);
             api.RequireAuthorization();
             mcpEndpoint.RequireAuthorization();
         }

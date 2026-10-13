@@ -17,6 +17,7 @@ public static class ServiceCollectionExtensions
     {
         services.Configure<StorageOptions>(configuration.GetSection("Storage"));
         services.Configure<AiOptions>(configuration.GetSection("Ai"));
+        services.Configure<ActivityOptions>(configuration.GetSection("Activity"));
 
         services.AddSingleton<KnowledgeFileRegistry>();
         services.AddSingleton(sp => AiServices.Create(sp.GetRequiredService<IOptions<AiOptions>>(), sp.GetRequiredService<ILogger<AiServices>>()));

@@ -16,7 +16,7 @@ public sealed class StorageOptions
 }
 
 /// <summary>Resolves a user key to that user's open <see cref="KnowledgeStore"/>.</summary>
-public sealed partial class KnowledgeFileRegistry(IOptions<StorageOptions> options) : IAsyncDisposable
+public sealed partial class KnowledgeFileRegistry(IOptions<StorageOptions> options, IOptions<ActivityOptions>? activity = null) : IAsyncDisposable
 {
     public const string LocalUser = "local";
 
@@ -29,7 +29,7 @@ public sealed partial class KnowledgeFileRegistry(IOptions<StorageOptions> optio
     public Task<KnowledgeStore> GetAsync(string userKey)
     {
         var path = ResolvePath(userKey);
-        return _stores.GetOrAdd(path, p => new Lazy<Task<KnowledgeStore>>(() => KnowledgeStore.OpenAsync(p))).Value;
+        return _stores.GetOrAdd(path, p => new Lazy<Task<KnowledgeStore>>(() => KnowledgeStore.OpenAsync(p, activity?.Value))).Value;
     }
 
     /// <summary>Stores that are currently open, keyed by user.</summary>

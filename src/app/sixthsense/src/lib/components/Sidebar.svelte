@@ -70,6 +70,7 @@
       <button class="ghost small" onclick={reorganize} disabled={busy || !app.me?.embeddingModel} title="Recluster notes into topics">Reorganize</button>
       <button class="ghost small" onclick={() => exportAs('markdown')} title="Download all notes as markdown">Export .md</button>
       <button class="ghost small" onclick={() => exportAs('db')} title="Download the knowledge file">Export .db</button>
+      <button class="ghost small" class:dev-active={app.view === 'activity'} onclick={() => app.setView('activity')} title="What agents and AI models did with your knowledge">Activity</button>
       <button class="ghost small" class:dev-active={app.view === 'dev'} onclick={() => app.setView('dev')} title="Raw tables, graph and SQL as stored in the knowledge file">Developer</button>
       {#if app.me?.mode === 'hosted'}
         <button class="ghost small" onclick={() => (accountOpen = true)} title="Your account, API keys and MCP setup">Account</button>

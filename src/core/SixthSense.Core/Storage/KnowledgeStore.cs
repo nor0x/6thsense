@@ -24,14 +24,19 @@ public sealed class KnowledgeStore : IAsyncDisposable
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public string FilePath { get; }
+
+    /// <summary>What agents and AI providers did with this knowledge.</summary>
+    public ActivityLog Activity { get; }
+
     public long Version => Interlocked.Read(ref _version);
 
     /// <summary>Opaque change cursor: the in-memory version, qualified by an id of this process so restarts are detected.</summary>
     public string Cursor => $"{_epoch}-{Version}";
 
-    private KnowledgeStore(string filePath, LiteGraphClient client, Guid tenant, Guid graph)
+    private KnowledgeStore(string filePath, LiteGraphClient client, Guid tenant, Guid graph, ActivityOptions? activity)
     {
         FilePath = filePath;
+        Activity = new ActivityLog(filePath, activity);
         _client = client;
         _tenant = tenant;
         _graph = graph;
@@ -46,7 +51,9 @@ public sealed class KnowledgeStore : IAsyncDisposable
         return changed.WaitAsync(ct);
     }
 
-    public static async Task<KnowledgeStore> OpenAsync(string filePath, CancellationToken ct = default)
+    public static Task<KnowledgeStore> OpenAsync(string filePath, CancellationToken ct = default) => OpenAsync(filePath, null, ct);
+
+    public static async Task<KnowledgeStore> OpenAsync(string filePath, ActivityOptions? activity, CancellationToken ct = default)
     {
         var full = Path.GetFullPath(filePath);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
@@ -67,7 +74,7 @@ public sealed class KnowledgeStore : IAsyncDisposable
         var graph = await client.Graph.ReadFirst(tenant.GUID, GraphName, null, null, null, EnumerationOrderEnum.CreatedAscending, true, false, ct)
                     ?? await client.Graph.Create(new Graph { TenantGUID = tenant.GUID, Name = GraphName, Data = Json.ToElement(new KnowledgeMeta()) }, ct);
 
-        return new KnowledgeStore(full, client, tenant.GUID, graph.GUID);
+        return new KnowledgeStore(full, client, tenant.GUID, graph.GUID, activity);
     }
 
     // ------------------------------------------------------------------ snapshot

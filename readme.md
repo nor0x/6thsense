@@ -113,6 +113,12 @@ Claude Desktop (`claude_desktop_config.json`):
 
 HTTP MCP is served at `/mcp` (`serve` and `host`; hosted requires `Authorization: Bearer <api key>`, created under **Account** in the UI). REST API: `/api/v1/*`, OpenAPI at `/openapi/v1.json` in Development.
 
+### Activity
+
+**Activity** (sidebar footer) shows what agents did with your knowledge: every MCP tool call (HTTP and stdio) and, when hosted, every REST call made with an API key. Each entry lists the tool or route, the client and API key that made it, its arguments, how long it took, whether it failed, the start of the result and the notes it touched (click one to open it). Under each call you can also see what SixthSense sent to your AI provider for it, and the **AI provider** filter lists all such calls, ingest and Ask included, with model, size and tokens.
+
+The log is a table (`sixthsense_activity`) inside the knowledge file, so the stdio server and the web app share it and it's part of a `.db` export. File contents passed to `import_file` are replaced by their size, and long arguments are cut at 2,000 characters. Full results aren't stored. Desktop sync traffic and your own browser session aren't logged. When hosted, only a browser session can read or clear the log, not an API key. Entries are kept for 90 days, up to 50,000 (see [configuration](docs/configuration.md#activity-log)).
+
 ## Self-hosting
 
 `sixthsense host` is the multi-user server. People sign in with an emailed magic link (no passwords; the first link creates the account) and get one knowledge file each. Signed-in users create API keys under **Account** for agents and MCP clients.

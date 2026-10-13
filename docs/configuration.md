@@ -29,7 +29,7 @@ Relative paths are resolved against the working directory (`/app` in the image).
 | Environment variable | Default | Required | Used in | Where to get the value |
 |---|---|---|---|---|
 | `SIXTHSENSE_Email__Resend__ApiKey` | empty | **yes**, for real sign-ins | [`HostedAuth.cs:46`](../src/api/Hosting/HostedAuth.cs#L46) picks the sender. [`Email.cs:35`](../src/api/Hosting/Email.cs#L35) sends it as the Bearer token to `api.resend.com`. **When it's empty, links are only written to the log** ([`Email.cs:50`](../src/api/Hosting/Email.cs#L50)), so nobody receives an email. | [resend.com](https://resend.com) → **API Keys** → *Create API Key*, permission *Sending access* (optionally limited to your domain). It starts with `re_` and is shown only once. |
-| `SIXTHSENSE_Email__From` | `6thsense <login@6thsen.se>` | no | [`Email.cs:33`](../src/api/Hosting/Email.cs#L33) | Any address on a domain that is **verified** in Resend → **Domains** → *Add domain*. Then add the DKIM/SPF (and optional DMARC) DNS records it shows at your DNS provider and wait for *Verified*. Resend rejects mail from unverified domains (the error is in the log). |
+| `SIXTHSENSE_Email__From` | `6thsense <login@6thsen.se>` | no | [`Email.cs:33`](../src/api/Hosting/Email.cs#L33) | Any address on a domain that is **verified** in Resend → **Domains** → *Add domain*. Then add the DKIM/SPF (and optional DMARC) DNS records it shows at your DNS provider and wait for *Verified*. Resend rejects mail from unverified domains (the error is in the log). An `*.azurewebsites.net` domain can't be verified, because you can't add DNS records to it. Until you have your own domain, use `6thsense <onboarding@resend.dev>`. Resend only delivers that sender's mail to the email address of your Resend account. |
 
 ## AI providers
 
@@ -53,6 +53,16 @@ Chat and embeddings are configured separately ([`AiProviders.cs`](../src/core/Si
 | AzureFoundry | Azure portal → your Azure OpenAI / AI Foundry resource → **Keys and Endpoint** → *KEY 1* | Same page, e.g. `https://<resource>.openai.azure.com` (`/openai/v1` is appended automatically) |
 | OpenRouter | [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) (`sk-or-…`) | Defaults to `https://openrouter.ai/api/v1` |
 | Ollama | none | URL of your Ollama server. It must be reachable from Azure; `localhost` won't work there. |
+
+## Activity log
+
+What agents (MCP, API keys) and the AI provider did with a user's knowledge is recorded in that user's knowledge file ([`ActivityLog.cs`](../src/core/SixthSense.Core/Storage/ActivityLog.cs)) and shown under **Activity** in the app. Old entries are pruned automatically.
+
+| Environment variable | Default | Used in | Notes |
+|---|---|---|---|
+| `SIXTHSENSE_Activity__Enabled` | `true` | [`ActivityLog.cs`](../src/core/SixthSense.Core/Storage/ActivityLog.cs) | `false` stops recording. Existing entries stay until cleared in the app. |
+| `SIXTHSENSE_Activity__RetentionDays` | `90` | same | Entries older than this are deleted |
+| `SIXTHSENSE_Activity__MaxEntries` | `50000` | same | Only the newest entries per knowledge file are kept |
 
 ## Azure App Service platform settings
 

@@ -37,6 +37,7 @@ public sealed partial class TopicService(AiServices ai, ILogger<TopicService> lo
 
     public async Task ReorganizeAsync(KnowledgeStore store, CancellationToken ct)
     {
+        using var activity = AiActivity.Begin(store, "topics");
         if (ai.Embeddings is null) return;
         var s = await store.GetSnapshotAsync(ct);
 

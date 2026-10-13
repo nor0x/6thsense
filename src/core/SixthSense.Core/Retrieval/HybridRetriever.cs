@@ -42,6 +42,7 @@ public sealed class HybridRetriever(AiServices ai)
 
     public async Task<RetrievalResult> RetrieveAsync(KnowledgeStore store, RetrievalRequest request, CancellationToken ct = default)
     {
+        using var activity = AiActivity.Begin(store, "search");
         var s = await store.GetSnapshotAsync(ct);
         var query = request.Query.Trim();
         var topK = Math.Clamp(request.TopK, 1, 50);

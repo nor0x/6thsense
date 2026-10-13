@@ -85,6 +85,26 @@ export interface RawNode { id: string; name: string | null; labels: string[]; da
 export interface RawEdge { id: string; from: string; to: string; name: string | null; cost: number; labels: string[]; data: unknown }
 export interface RawGraph { nodes: RawNode[]; edges: RawEdge[] }
 
+export type ActivityKind = 'mcp' | 'api' | 'ai'
+/** One logged call by an agent (MCP tool, API key) or by SixthSense to the AI provider. */
+export interface ActivityEntry {
+  seq: number; id: string; parentId: string | null; timestampUtc: string; kind: ActivityKind; name: string
+  client: string | null; transport: string | null; keyId: string | null; keyLabel: string | null
+  durationMs: number; status: 'ok' | 'error'; error: string | null
+  /** Redacted / truncated arguments as JSON text. */
+  argsJson: string | null
+  /** Agent calls: size of the result; AI calls: characters sent to the provider. */
+  resultChars: number | null; resultPreview: string | null
+  noteIds: Guid[]; model: string | null; inputTokens: number | null; outputTokens: number | null; childCount: number
+}
+export interface ActivityPage { items: ActivityEntry[]; next: number | null }
+export interface ActivityCount { name: string; count: number; lastUtc: string }
+export interface ActivitySummary {
+  sinceUtc: string; agentCalls: number; aiCalls: number; errors: number; aiInputTokens: number; aiOutputTokens: number
+  notesAccessed: number; clients: ActivityCount[]; tools: ActivityCount[]
+}
+export interface ActivityFilter { kind?: ActivityKind | null; client?: string | null; q?: string | null; before?: number | null; limit?: number }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
@@ -139,6 +159,15 @@ export const api = {
     request<RawRows>('GET', `/dev/tables/${encodeURIComponent(name)}?offset=${offset}&limit=${limit}`),
   devGraph: () => request<RawGraph>('GET', '/dev/graph'),
   devQuery: (sql: string) => request<RawRows>('POST', '/dev/query', { sql }),
+
+  activity: (f: ActivityFilter = {}) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries(f)) if (v !== null && v !== undefined && v !== '') p.set(k, String(v))
+    return request<ActivityPage>('GET', `/activity?${p}`)
+  },
+  activityChildren: (id: string) => request<ActivityEntry[]>('GET', `/activity/${encodeURIComponent(id)}/children`),
+  activitySummary: (days = 7) => request<ActivitySummary>('GET', `/activity/summary?days=${days}`),
+  clearActivity: () => request<void>('DELETE', '/activity'),
 
   // hosted mode: API keys for agents / MCP clients
   apiKeys: () => request<ApiKeyInfo[]>('GET', '/keys'),

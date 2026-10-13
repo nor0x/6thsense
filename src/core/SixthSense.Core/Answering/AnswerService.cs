@@ -53,7 +53,7 @@ public sealed class AnswerService(AiServices ai, HybridRetriever retriever, ILog
         // 1. follow-ups become standalone search queries
         var query = request.Question.Trim();
         if (history.Count > 0 && ai.Chat is { } rewriter)
-            query = await RewriteAsync(rewriter, history, query, ct);
+            query = await RewriteAsync(store, rewriter, history, query, ct);
 
         // 2. retrieve + number sources
         var retrieval = await retriever.RetrieveAsync(store, new RetrievalRequest(query, request.Mode, request.TopK, NoteIds: request.NoteIds), ct);
@@ -69,7 +69,10 @@ public sealed class AnswerService(AiServices ai, HybridRetriever retriever, ILog
 
         // 3. stream a grounded answer
         var messages = BuildMessages(history, request.Question.Trim(), sources, retrieval);
-        var stream = chat.GetStreamingResponseAsync(messages, cancellationToken: ct).GetAsyncEnumerator(ct);
+        // The scope is only read when the call is made, so it can end right away (it would not survive the yields anyway).
+        IAsyncEnumerator<ChatResponseUpdate> stream;
+        using (AiActivity.Begin(store, "ask"))
+            stream = chat.GetStreamingResponseAsync(messages, cancellationToken: ct).GetAsyncEnumerator(ct);
         string? error = null;
         try
         {
@@ -145,8 +148,9 @@ public sealed class AnswerService(AiServices ai, HybridRetriever retriever, ILog
         return messages;
     }
 
-    private async Task<string> RewriteAsync(IChatClient chat, IReadOnlyList<AskTurn> history, string question, CancellationToken ct)
+    private async Task<string> RewriteAsync(KnowledgeStore store, IChatClient chat, IReadOnlyList<AskTurn> history, string question, CancellationToken ct)
     {
+        using var activity = AiActivity.Begin(store, "ask-rewrite");
         try
         {
             var transcript = string.Join("\n", history.Select(t => $"{t.Role}: {Truncate(t.Content, 600)}"));

@@ -63,6 +63,9 @@ public sealed class AiServices
 
         logger.LogInformation("AI chat: {ChatProvider} {ChatModel}; embeddings: {EmbProvider} {EmbModel}",
             chat is null ? "disabled" : o.Chat.Provider, o.Chat.Model, embeddings is null ? "disabled" : o.Embeddings.Provider, o.Embeddings.Model);
+        // Every call is logged to the activity of the knowledge it was made for (see AiActivity).
+        if (chat is not null) chat = new ActivityChatClient(chat, $"{o.Chat.Provider}:{o.Chat.Model}");
+        if (embeddings is not null) embeddings = new ActivityEmbeddingGenerator(embeddings, $"{o.Embeddings.Provider}:{o.Embeddings.Model}");
         return new AiServices(chat, chat is null ? null : o.Chat.Model, embeddings, embeddings is null ? null : $"{o.Embeddings.Provider}:{o.Embeddings.Model}");
     }
 

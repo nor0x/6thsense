@@ -12,6 +12,7 @@
   import GraphView from './lib/views/GraphView.svelte'
   import CanvasView from './lib/views/CanvasView.svelte'
   import DevView from './lib/views/DevView.svelte'
+  import ActivityView from './lib/views/ActivityView.svelte'
 
   const WIDTH_KEY = 'sixthsense.panelWidth'
   let panelWidth = $state(readWidth())
@@ -101,6 +102,7 @@
         {:else if app.view === 'topics'}<TopicView />
         {:else if app.view === 'graph'}<GraphView />
         {:else if app.view === 'dev'}<DevView />
+        {:else if app.view === 'activity'}<ActivityView />
         {:else}<CanvasView />{/if}
       </div>
       <AskDrawer />

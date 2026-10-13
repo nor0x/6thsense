@@ -25,6 +25,7 @@ public sealed class IngestPipeline(AiServices ai, MarkdownChunker chunker, Place
         var hash = Hash(note.Data.Title + "\n" + note.Data.Markdown + "\n" + ai.ChatModel);
         var model = ai.EmbeddingModel;
         if (!force && note.Data.IngestHash == hash && note.Data.IngestModel == model && note.Data.IngestError is null) return false;
+        using var activity = AiActivity.Begin(store, "ingest", noteId);
 
         try
         {

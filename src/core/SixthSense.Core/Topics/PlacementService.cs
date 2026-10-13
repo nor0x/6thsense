@@ -31,6 +31,7 @@ public sealed class PlacementService(AiServices ai, ILogger<PlacementService> lo
     /// <summary>Places the note if it has neither a pinned folder nor a topic. Returns where it went (null: left unsorted).</summary>
     public async Task<Placement?> PlaceAsync(KnowledgeStore store, Guid noteId, CancellationToken ct)
     {
+        using var activity = AiActivity.Begin(store, "placement", noteId);
         var s = await store.GetSnapshotAsync(ct);
         if (!s.Notes.TryGetValue(noteId, out var note)) return null;
         try

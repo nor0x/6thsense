@@ -109,20 +109,30 @@ public sealed class UserDirectory
         return Execute(c, "DELETE FROM api_keys WHERE id = $id AND user_id = $user", ("$id", keyId), ("$user", userId)) > 0;
     }
 
-    public HostedUser? FindByKey(string apiKey)
+    public HostedUser? FindByKey(string apiKey) => FindKey(apiKey)?.User;
+
+    /// <summary>The user an API key belongs to, plus the key's id and label (so activity can show which agent made a call).</summary>
+    public (HostedUser User, string KeyId, string KeyLabel)? FindKey(string apiKey)
     {
         var hash = Hash(apiKey);
         using var c = Open();
-        var user = QueryUsers(c, "SELECT u.id, u.name, u.email, u.created_utc FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = $hash",
-            ("$hash", hash)).SingleOrDefault();
-        if (user is not null)
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT u.id, u.name, u.email, u.created_utc, k.id, k.label FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = $hash";
+        cmd.Parameters.AddWithValue("$hash", hash);
+        (HostedUser, string, string)? found = null;
+        using (var r = cmd.ExecuteReader())
+        {
+            if (r.Read())
+                found = (new HostedUser(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), ParseIso(r.GetString(3))), r.GetString(4), r.GetString(5));
+        }
+        if (found is not null)
         {
             // Coarse "last used" tracking: at most one write per key per minute.
             var now = DateTime.UtcNow;
             Execute(c, "UPDATE api_keys SET last_used_utc = $now WHERE key_hash = $hash AND (last_used_utc IS NULL OR last_used_utc < $cutoff)",
                 ("$now", Iso(now)), ("$hash", hash), ("$cutoff", Iso(now.AddMinutes(-1))));
         }
-        return user;
+        return found;
     }
 
     // ---- magic-link login tokens
