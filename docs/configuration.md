@@ -118,9 +118,11 @@ $appId = az ad app create --display-name sixthsense-deploy --query appId -o tsv
 az ad sp create --id $appId
 az role assignment create --assignee $appId --role 'Website Contributor' --scope (az webapp show -g $rg -n $app --query id -o tsv)
 
-# Trust GitHub Actions runs of this repo's "production" environment
+# Trust GitHub Actions runs of this repo's "production" environment. The repo uses immutable subject claims
+# (repo:nor0x@<owner-id>/6thsense@<repo-id>:...), so ask GitHub for the prefix instead of writing "repo:nor0x/6thsense".
+$prefix = gh api "repos/$repo/actions/oidc/customization/sub" --jq .sub_claim_prefix
 @{ name = 'github-production'; issuer = 'https://token.actions.githubusercontent.com'
-   subject = "repo:${repo}:environment:production"; audiences = @('api://AzureADTokenExchange') } |
+   subject = "${prefix}:environment:production"; audiences = @('api://AzureADTokenExchange') } |
   ConvertTo-Json | Set-Content fic.json
 az ad app federated-credential create --id $appId --parameters '@fic.json'; Remove-Item fic.json
 
@@ -132,5 +134,9 @@ gh variable set AZURE_WEBAPP_NAME --repo $repo --body $app
 ```
 
 Without `gh`, set the four variables under GitHub → **Settings** → *Secrets and variables* → **Actions** → *Variables*. The first run creates the `production` environment. Under **Settings** → *Environments* you can add required reviewers there, if a push to `main` shouldn't go live without approval.
+
+If the App Service ran a code deploy before (runtime stack `DOTNETCORE`), clear its startup command before the first container deploy: `az resource update --ids (az webapp show -g $rg -n $app --query id -o tsv)/config/web --set properties.appCommandLine=""`. App Service appends the startup command to the image's `ENTRYPOINT`, so a leftover `dotnet sixthsense.dll host` makes the container exit on startup.
+
+The deploy job waits until `/healthz` returns this commit in its `X-Revision` header, so it doesn't pass on the old container while the new one is still starting. Images built before this header existed don't send it. Re-running `deploy` for one of those still swaps the image, but the job then fails its health check.
 
 The App Service pulls the image itself. If the GitHub package is private, give it a token with `read:packages`: `az webapp config container set -g $rg -n $app --container-registry-url https://ghcr.io --container-registry-user <github-user> --container-registry-password <token>`. Or make the package public under GitHub → **Packages** → *6thsense* → *Package settings*.

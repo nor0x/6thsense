@@ -23,9 +23,12 @@ RUN dotnet publish src/api/SixthSense.csproj -c Release -a $TARGETARCH --no-rest
     -p:SelfContained=false -p:PublishSingleFile=false -p:SkipSpa=true -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# The commit this image was built from; /healthz returns it as X-Revision. CI passes it, local builds leave it empty.
+ARG SOURCE_REVISION=
 WORKDIR /app
 COPY --from=build /app .
-ENV ASPNETCORE_HTTP_PORTS=8080 \
+ENV SIXTHSENSE_Revision=$SOURCE_REVISION \
+    ASPNETCORE_HTTP_PORTS=8080 \
     SIXTHSENSE_Storage__Root=/data/users \
     SIXTHSENSE_Hosted__UsersFile=/data/users.db \
     SIXTHSENSE_Hosted__KeysDir=/data/keys \

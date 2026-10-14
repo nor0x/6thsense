@@ -73,7 +73,13 @@ public static class AppFactory
             app.UseApiActivity();
         }
 
-        app.MapGet("/healthz", () => TypedResults.Ok("ok")).AllowAnonymous();
+        // X-Revision is the commit the image was built from (SIXTHSENSE_Revision, set in the Dockerfile), so the deploy job can tell the new container from the old one.
+        var revision = app.Configuration["Revision"];
+        app.MapGet("/healthz", (HttpResponse response) =>
+        {
+            if (!string.IsNullOrEmpty(revision)) response.Headers["X-Revision"] = revision;
+            return TypedResults.Ok("ok");
+        }).AllowAnonymous();
         var api = app.MapKnowledgeApi();
         var activity = api.MapActivityApi();
         var mcpEndpoint = app.MapMcp("/mcp");

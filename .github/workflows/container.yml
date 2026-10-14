@@ -54,6 +54,7 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: SOURCE_REVISION=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -82,13 +83,17 @@ jobs:
         with:
           app-name: ${{ vars.AZURE_WEBAPP_NAME }}
           images: ${{ env.IMAGE }}:${{ needs.image.outputs.tag }}
+      # The old container keeps answering until the new one is up, so wait for /healthz to report this commit in X-Revision.
       - name: Wait for /healthz
         env:
           URL: ${{ steps.deploy.outputs.webapp-url }}
+          REVISION: ${{ github.sha }}
         run: |
           for i in $(seq 1 30); do
-            if curl -fsS --max-time 10 "$URL/healthz"; then echo; echo "Healthy after $i attempt(s)."; exit 0; fi
+            live=$(curl -fsS --max-time 10 -o /dev/null -D - "$URL/healthz" 2>/dev/null | tr -d '\r' | awk -F': ' 'tolower($1)=="x-revision"{print $2}') || true
+            if [ "$live" = "$REVISION" ]; then echo "Healthy on $REVISION after $i attempt(s)."; exit 0; fi
+            echo "Attempt $i: live revision '${live:-none}'"
             sleep 10
           done
-          echo "::error::$URL/healthz did not answer within 5 minutes. Check App Service → Log stream."
+          echo "::error::$URL/healthz did not report $REVISION within 5 minutes. Check App Service → Log stream."
           exit 1
