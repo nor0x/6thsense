@@ -175,10 +175,10 @@
   label { display: flex; align-items: center; gap: 4px; font-size: 13px; }
   .legend { display: flex; align-items: center; gap: 6px; font-size: 12px; }
   .line { display: inline-block; width: 18px; height: 2px; background: var(--muted); }
-  .line.accent { background: var(--text); }
+  .line.accent { background: var(--rod); box-shadow: var(--rod-shadow); height: 3px; border-radius: 2px; }
   .count { margin-left: auto; font-size: 12px; }
   .sources-chip { font-size: 12px; font-weight: 600; border: 1px solid var(--text); border-radius: var(--pill); padding: 1px 3px 1px 10px; display: flex; align-items: center; gap: 6px; }
-  .sources-chip::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
+  .sources-chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--glass); box-shadow: var(--glass-shadow); }
   .sources-chip button { padding: 0 6px; font-size: 11px; }
   .stage { flex: 1; position: relative; min-height: 0; }
   .sigma { position: absolute; inset: 0; }

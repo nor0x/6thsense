@@ -320,8 +320,8 @@
   .answer { max-width: 920px; display: flex; flex-direction: column; gap: 10px; }
   .answer.error .prose { color: var(--muted); font-style: italic; }
   .thinking { font-size: 13px; display: flex; align-items: center; gap: 8px; }
-  .thinking::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--text); animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .2; } }
+  .thinking::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--glass); box-shadow: var(--glass-shadow); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; transform: scale(.8); } }
   .answer .prose :global(p:last-child) { margin-bottom: 0; }
   .answer :global(button.cite) { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; margin: 0 1px; font-size: 10.5px; font-weight: 600; border-radius: var(--pill); border: 1px solid var(--text); background: transparent; color: var(--text); box-shadow: none; vertical-align: 1px; cursor: pointer; }
   .answer :global(button.cite:hover) { background: var(--text); color: var(--bg); }

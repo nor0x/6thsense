@@ -272,8 +272,9 @@
   .topics { height: 100%; display: flex; flex-direction: column; min-width: 0; }
   header { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--border); }
   .crumbs { display: flex; align-items: center; gap: 2px; flex: 1; overflow: hidden; }
-  .crumbs button { padding: 4px 10px; color: var(--muted); }
-  .crumbs button.current { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+  .crumbs button { position: relative; padding: 4px 10px; color: var(--muted); }
+  .crumbs button.current { color: var(--text); font-weight: 600; }
+  .crumbs button.current::after { content: ''; position: absolute; height: 3px; border-radius: 2px; background: var(--rod); box-shadow: var(--rod-shadow); left: 10px; right: 10px; bottom: 0; }
   .stage { flex: 1; position: relative; min-height: 0; }
   svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; cursor: grab; }
   svg.dragging, svg.dragging circle { cursor: grabbing; }

@@ -104,8 +104,7 @@
   .results { overflow: auto; padding: 6px; }
   .item { display: block; width: 100%; text-align: left; border: none; background: transparent; box-shadow: none; padding: 8px 12px 8px 22px; border-radius: var(--radius); position: relative; }
   .item:hover { box-shadow: none; }
-  .item.sel::before { content: ''; position: absolute; left: 9px; top: 16px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
-  .item.sel strong { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+  .item.sel::before { content: ''; position: absolute; left: 8px; top: 15px; width: 7px; height: 7px; border-radius: 50%; background: var(--glass); box-shadow: var(--glass-shadow); }
   .row { display: flex; justify-content: space-between; gap: 8px; }
   .kind { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .detail { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

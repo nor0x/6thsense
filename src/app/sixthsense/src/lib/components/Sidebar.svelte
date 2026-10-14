@@ -111,15 +111,15 @@
   .stats { display: flex; gap: 10px; color: var(--muted); }
   .stats b { color: var(--text); font-weight: 600; }
   .indexing { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-  .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--glass); box-shadow: var(--glass-shadow); }
   .indexing.busy { color: var(--text); }
   .indexing.busy .pulse { animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .2; } }
+  @keyframes pulse { 50% { opacity: .35; transform: scale(.8); } }
   .warn { color: var(--muted); }
   .tools { display: flex; flex-wrap: wrap; gap: 2px; }
-  .tools button { padding: 3px 10px; color: var(--muted); }
+  .tools button { position: relative; padding: 3px 10px; color: var(--muted); }
   .tools button:hover, .tools button.dev-active { color: var(--text); }
-  .tools button.dev-active { text-decoration: underline; text-underline-offset: 4px; }
+  .tools button.dev-active::after { content: ''; position: absolute; height: 3px; border-radius: 2px; background: var(--rod); box-shadow: var(--rod-shadow); left: 10px; right: 10px; bottom: -1px; }
   .scrim { display: none; }
 
   /* Phones: the sidebar becomes a drawer, opened from the top bar in App.svelte. */

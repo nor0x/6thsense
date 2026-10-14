@@ -16,7 +16,7 @@
 <style>
   .card { width: 240px; min-height: 90px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow-sm); font-size: 12px; color: var(--text); transition: box-shadow .15s; }
   .card:hover { box-shadow: var(--shadow-md); }
-  .card.selected, .card.active { border-color: var(--text); }
+  .card.selected, .card.active { border-color: var(--accent); box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 30%, transparent), 0 4px 16px var(--accent-glow); }
   .card.highlighted { border-color: var(--text); box-shadow: 0 0 0 2px var(--text), var(--shadow-md); }
   .card.highlighted .title { text-decoration: underline dotted 1.5px; text-underline-offset: 4px; }
   .topic { display: flex; align-items: center; gap: 6px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
