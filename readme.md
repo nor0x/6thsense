@@ -39,7 +39,7 @@ Config is read from `appsettings.json` → `~/.sixthsense/config.json` → `sixt
 }
 ```
 
-`AzureFoundry` needs `Endpoint` (`https://<resource>.openai.azure.com`), `OpenRouter` defaults its endpoint. Without any provider everything still works with keyword search, wikilinks and manual folders; embeddings enable semantic search and topic clustering, a chat model enables entity extraction (Graph RAG) and topic naming. Changing the embedding model re-embeds notes automatically.
+`AzureFoundry` needs `Endpoint` (`https://<resource>.openai.azure.com`), `OpenRouter` defaults its endpoint. Without any provider everything still works with keyword search, wikilinks and manual folders; embeddings enable semantic search and topic clustering, a chat model enables entity extraction (Graph RAG) and topic naming, and describes images (photos, scans, figures; see [Import](#import)). An optional `Ai:Vision` section uses a different model for images, `"Vision": { "Enabled": false }` never sends images anywhere ([configuration](docs/configuration.md#ai-providers)). Changing the embedding model re-embeds notes automatically.
 
 ## How knowledge is stored and retrieved
 
@@ -61,9 +61,13 @@ Retrieval (`/api/v1/search`, `/api/v1/context`, MCP `search_knowledge`) fuses ve
 
 ## Import
 
-Drop files anywhere on the app to add them as notes (drop on a folder to file them there); dragged text and links become notes too. Markdown, text and code are kept as-is; PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, HTML and CSV are converted to markdown in-process by [Xberg](https://github.com/xberg-io/xberg) (no OCR, so scanned PDFs yield nothing). Imported notes are chunked, embedded and linked like any other note (entity extraction reads long documents in several windows). Agents can upload files the same way with the MCP tool `import_file`.
+Drop files anywhere on the app to add them as notes (drop on a folder to file them there); dragged text and links become notes too. Markdown, text and code are kept as-is; PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, HTML and CSV are converted to markdown in-process by [Xberg](https://github.com/xberg-io/xberg). Any other file is kept too and filed by its name. The original stays inside the knowledge file: the note shows it under **Original** (images, PDFs, HTML pages, audio, video; HTML runs sandboxed), and **⤓** downloads it.
 
-API: `POST /api/v1/notes/import` (multipart `files`, optional `folderPath`, optional `replace=true` to update the note previously imported from a file of the same name) → `[{ "fileName", "noteId", "title", "error", "replaced" }]` per file.
+What's only visible is made searchable by the vision model: a photo or screenshot gets a title, a description and its text transcribed; scanned pages become their text; charts, diagrams and photos inside documents get a caption where they appear (`> **Figure: …**`). This runs during background ingest, at most 20 images per file, skipping logos and icons. Without a vision model these files wait (*images not described*) and are described once one is configured (`reindex`, or **Describe images** on the note). Editing the text yourself keeps your version; **Describe again** replaces it.
+
+Imported notes are chunked, embedded and linked like any other note (entity extraction reads long documents in several windows). Agents can upload files the same way with the MCP tool `import_file`, and get them back with `get_file`.
+
+API: `POST /api/v1/notes/import` (multipart `files`, optional `folderPath`, optional `replace=true` to update the note previously imported from a file of the same name, optional `description`: markdown that describes the file and replaces the vision model) → `[{ "fileName", "noteId", "title", "error", "replaced" }]` per file. `GET /api/v1/notes/{id}/file[?inline=true]` returns the original, `POST /api/v1/notes/{id}/describe` describes its images (again).
 
 ## Ask
 
@@ -80,7 +84,7 @@ A **SixthSense** folder in Explorer's navigation pane (Windows, Cloud Files API)
 - Drop files or whole folders **anywhere** in it. Each file is imported (converted, chunked, embedded, entity-extracted), briefly shows up in `Inbox`, and then moves into the folder that fits it best: an existing topic or a folder you made, or a new folder / subfolder when nothing fits (with a chat model). The dropped folder structure is only used as a hint and then removed.
 - The top level only holds folders. Dragging a file onto it means "file this again".
 - Everything else behaves like a synced folder: moving a file into a folder pins it there (same as dragging in the web app), renaming a topic folder renames and locks the topic, edits are uploaded, deletes (and moving out of the folder) remove the note, and notes written in the web app or by agents show up as files (`<title>.md`). Files are downloaded on first open.
-- Originals are stored **inside the knowledge file** (the markdown is what gets indexed), so the folder can be rebuilt anywhere and the web app offers "Download original". Files up to 100 MB; anything that can't be converted (images, archives, scanned PDFs) is kept and filed by its name and drop location.
+- Originals are stored **inside the knowledge file** (the markdown is what gets indexed), so the folder can be rebuilt anywhere and the web app offers "Download original". Files up to 100 MB; images and scans are described by the vision model (see [Import](#import)), and anything that can't be converted (archives, audio, …) is kept and filed by its name and drop location.
 - Topic reorganization is stable: a new cluster that mostly holds an existing topic's notes keeps its id and name, so folders don't jump around. Automatic reorganization runs at most once a day.
 
 It syncs with a local knowledge file (the app runs `sixthsense serve` itself) or a SixthSense server (sign in through the browser; the app gets its own API key, revocable under **Account**).
@@ -99,9 +103,10 @@ API used by both clients: `GET /api/v1/sync/tree` (whole file tree, ETag), `GET 
 
 ## Agents
 
-MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `import_file`, `list_files`.
+MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `import_file`, `list_files`, `get_file`.
 
-- `import_file` adds a whole file (PDF, DOCX, XLSX, PPTX, … — see Import) either by local `path` (`serve` / stdio `mcp` only) or as `fileName` + `contentBase64` (max 25 MB; works hosted too). `replace: true` updates a previous import of the same file name.
+- `import_file` adds a whole file (PDF, DOCX, XLSX, PPTX, images, … — see Import) either by local `path` (`serve` / stdio `mcp` only) or as `fileName` + `contentBase64` (max 25 MB; works hosted too). `replace: true` updates a previous import of the same file name. Agents saving files they made (a chart, an HTML page, a slide deck) pass a `description`, so no vision model has to work out what the file is.
+- `get_file` returns the original: images as image content the agent can look at, other files as an embedded resource (up to 10 MB), or written to `saveTo` on disk when running locally.
 - `search_knowledge` takes `files` (note ids, titles or file names) to answer questions about specific documents; `read_note` accepts a file name and pages long documents with `offset` / `maxChars`.
 
 Claude Code: `claude mcp add sixthsense -- /path/to/sixthsense mcp /path/to/knowledge.db`

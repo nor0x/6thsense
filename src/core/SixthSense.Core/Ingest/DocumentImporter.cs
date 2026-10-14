@@ -1,14 +1,17 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using SixthSense.Core.AI;
 using Xberg;
 
 namespace SixthSense.Core.Ingest;
 
-public sealed record ImportedDocument(string Title, string Markdown);
+/// <param name="Images">Images in the file worth describing (photos, scans, figures); see <see cref="VisualExtractor"/>.</param>
+public sealed record ImportedDocument(string Title, string Markdown, int Images = 0);
 
 /// <summary>
 /// Turns a dropped / uploaded file into markdown for a new note. Markdown and text go in as-is, source code is
-/// fenced, and documents (PDF, Office, OpenDocument, HTML, …) are converted in-process by Xberg.
+/// fenced, and documents (PDF, Office, OpenDocument, HTML, …) and images are converted in-process by Xberg.
+/// Images are not described here (that needs a vision model and runs during ingest); the text around them is kept.
 /// </summary>
 public static partial class DocumentImporter
 {
@@ -44,17 +47,20 @@ public static partial class DocumentImporter
         [".csv"] = "text/csv",
     };
 
-    private static readonly ExtractionConfig Config = new() { OutputFormat = OutputFormat.Markdown, DisableOcr = true };
+    private static readonly Dictionary<string, string> ImageMimeTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".gif"] = "image/gif",
+        [".webp"] = "image/webp", [".bmp"] = "image/bmp", [".tif"] = "image/tiff", [".tiff"] = "image/tiff",
+    };
 
     /// <summary>File extensions accepted by <see cref="ImportAsync"/>, with the leading dot.</summary>
     public static IReadOnlyList<string> SupportedExtensions { get; } =
-        [.. MarkdownExtensions, .. TextExtensions, .. CodeLanguages.Keys, .. DocumentMimeTypes.Keys];
+        [.. MarkdownExtensions, .. TextExtensions, .. CodeLanguages.Keys, .. DocumentMimeTypes.Keys, .. ImageMimeTypes.Keys];
 
     private static readonly Dictionary<string, string> OtherMimeTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".gif"] = "image/gif",
-        [".webp"] = "image/webp", [".svg"] = "image/svg+xml", [".zip"] = "application/zip", [".mp3"] = "audio/mpeg",
-        [".mp4"] = "video/mp4", [".json"] = "application/json",
+        [".svg"] = "image/svg+xml", [".zip"] = "application/zip", [".mp3"] = "audio/mpeg", [".wav"] = "audio/wav",
+        [".mp4"] = "video/mp4", [".webm"] = "video/webm", [".mov"] = "video/quicktime", [".json"] = "application/json",
     };
 
     /// <summary>Media type used when serving the original file.</summary>
@@ -63,8 +69,14 @@ public static partial class DocumentImporter
         var ext = Path.GetExtension(fileName);
         if (MarkdownExtensions.Contains(ext.ToLowerInvariant())) return "text/markdown; charset=utf-8";
         if (TextExtensions.Contains(ext.ToLowerInvariant()) || CodeLanguages.ContainsKey(ext)) return "text/plain; charset=utf-8";
-        return DocumentMimeTypes.GetValueOrDefault(ext) ?? OtherMimeTypes.GetValueOrDefault(ext) ?? "application/octet-stream";
+        return DocumentMimeTypes.GetValueOrDefault(ext) ?? ImageMimeTypes.GetValueOrDefault(ext) ?? OtherMimeTypes.GetValueOrDefault(ext) ?? "application/octet-stream";
     }
+
+    public static bool IsImage(string fileName) => ImageMimeTypes.ContainsKey(Path.GetExtension(fileName));
+
+    /// <summary>Documents and images: converted by Xberg, so they may hold images to describe.</summary>
+    public static bool IsConverted(string fileName) =>
+        Path.GetExtension(fileName) is var ext && (DocumentMimeTypes.ContainsKey(ext) || ImageMimeTypes.ContainsKey(ext));
 
     /// <summary>Markdown and plain text: the note's markdown <em>is</em> the file, so no separate original is kept.</summary>
     public static bool IsPlainText(string fileName) =>
@@ -79,29 +91,60 @@ public static partial class DocumentImporter
         var fallbackTitle = Path.GetFileNameWithoutExtension(fileName).Trim() is { Length: > 0 } t ? t : "Imported";
 
         string markdown;
+        var images = 0;
         if (MarkdownExtensions.Contains(ext) || TextExtensions.Contains(ext))
             markdown = await ReadTextAsync(content, ct);
         else if (CodeLanguages.TryGetValue(ext, out var lang))
             markdown = $"```{lang}\n{(await ReadTextAsync(content, ct)).TrimEnd()}\n```\n";
-        else if (DocumentMimeTypes.TryGetValue(ext, out var mime))
-            markdown = await ConvertAsync(content, mime, fileName, ct);
+        else if (IsConverted(fileName))
+        {
+            using var buffer = new MemoryStream();
+            await content.CopyToAsync(buffer, ct);
+            var doc = await ExtractAsync(buffer.ToArray(), fileName);
+            images = doc.Images?.Count(i => VisualExtractor.IsWorthDescribing(i, new VisionOptions().MinImageArea)) ?? 0;
+            markdown = StripImagePlaceholders(doc.Content ?? "");
+            if (string.IsNullOrWhiteSpace(markdown) && images == 0)
+                throw new InvalidDataException("No text could be extracted (scanned documents need a vision model).");
+        }
         else
             throw new NotSupportedException($"'{ext}' files are not supported.");
 
-        markdown = markdown.ReplaceLineEndings("\n").Trim() + "\n";
-        return new ImportedDocument(FirstHeading(markdown) ?? fallbackTitle, markdown);
+        markdown = markdown.ReplaceLineEndings("\n").Trim();
+        markdown = markdown.Length == 0 ? "" : markdown + "\n";
+        return new ImportedDocument(FirstHeading(markdown) ?? fallbackTitle, markdown, images);
     }
 
-    private static async Task<string> ConvertAsync(Stream content, string mime, string fileName, CancellationToken ct)
+    /// <summary>
+    /// Converts a document or image with Xberg. Images are extracted too, each marked in the markdown by a placeholder
+    /// <c>![alt](image_N.ext)</c> (see <see cref="ImagePlaceholderRegex"/>); <paramref name="jpeg"/> re-encodes them.
+    /// </summary>
+    internal static async Task<ExtractedDocument> ExtractAsync(byte[] bytes, string fileName, bool jpeg = false)
     {
-        using var buffer = new MemoryStream();
-        await content.CopyToAsync(buffer, ct);
-        var result = await XbergConverter.ExtractAsync(ExtractInput.FromBytes(buffer.ToArray(), mime, fileName), Config);
+        var ext = Path.GetExtension(fileName);
+        var mime = DocumentMimeTypes.GetValueOrDefault(ext) ?? ImageMimeTypes.GetValueOrDefault(ext)
+            ?? throw new NotSupportedException($"'{ext}' files are not supported.");
+        var images = new ImageExtractionConfig { ExtractImages = true, InjectPlaceholders = true };
+        if (jpeg) images = images with { OutputFormat = new ImageOutputFormat.Jpeg(85) };
+        var config = new ExtractionConfig { OutputFormat = OutputFormat.Markdown, DisableOcr = true, Images = images };
+        var result = await XbergConverter.ExtractAsync(ExtractInput.FromBytes(bytes, mime, fileName), config);
         if (result.Errors is { Count: > 0 } errors) throw new InvalidDataException(errors[0].Message);
-        var text = result.Results.FirstOrDefault()?.Content;
-        if (string.IsNullOrWhiteSpace(text)) throw new InvalidDataException("No text could be extracted (scanned documents are not supported).");
-        return text;
+        return result.Results.FirstOrDefault() ?? throw new InvalidDataException("Nothing could be extracted.");
     }
+
+    /// <summary>Image placeholders Xberg puts in the markdown: group 1 is the alt text, group 2 the image index.</summary>
+    [GeneratedRegex(@"!\[([^\]\n]*)\]\(image_(\d+)\.[A-Za-z0-9]+\)")]
+    internal static partial Regex ImagePlaceholderRegex();
+
+    [GeneratedRegex(@"\n{3,}")]
+    private static partial Regex BlankLinesRegex();
+
+    /// <summary>Replaces each image placeholder (by image index) and tidies the blank lines left behind.</summary>
+    internal static string ReplaceImagePlaceholders(string markdown, Func<int, string, string> replacement) =>
+        BlankLinesRegex().Replace(
+            ImagePlaceholderRegex().Replace(markdown.ReplaceLineEndings("\n"), m => replacement(int.Parse(m.Groups[2].Value), m.Groups[1].Value)),
+            "\n\n").Trim();
+
+    internal static string StripImagePlaceholders(string markdown) => ReplaceImagePlaceholders(markdown, (_, _) => "");
 
     private static async Task<string> ReadTextAsync(Stream content, CancellationToken ct)
     {
@@ -115,7 +158,7 @@ public static partial class DocumentImporter
     [GeneratedRegex(@"```.*?```", RegexOptions.Singleline)]
     private static partial Regex FenceRegex();
 
-    private static string? FirstHeading(string markdown)
+    internal static string? FirstHeading(string markdown)
     {
         var match = H1Regex().Match(FenceRegex().Replace(markdown, ""));
         return match.Success ? match.Groups[1].Value.Trim() : null;

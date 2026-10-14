@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { api, download, type Note, type NoteContext } from '../api'
+  import { untrack } from 'svelte'
+  import { api, download, type Note, type NoteContext, type NoteFile } from '../api'
   import { app, topicColor } from '../state.svelte'
   import { createRenderer } from '../markdown'
   import { askState } from '../ask.svelte'
   import Editor from './Editor.svelte'
 
-  type Mode = 'edit' | 'preview' | 'split'
+  type Mode = 'edit' | 'preview' | 'split' | 'original'
+  type Viewer = 'image' | 'pdf' | 'html' | 'audio' | 'video'
   const MODE_KEY = 'sixthsense.editorMode'
 
   let note = $state<Note | null>(null)
@@ -20,7 +22,34 @@
   const narrowQuery = typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 760px)') : null
   let narrow = $state(narrowQuery?.matches ?? false)
   narrowQuery?.addEventListener('change', e => (narrow = e.matches))
-  const shownMode = $derived<Mode>(narrow && mode === 'split' ? 'edit' : mode)
+  // Imported files can also be shown as they are (image, PDF, HTML page, audio, video), next to their extracted text.
+  const file = $derived(note?.file ?? null)
+  const viewer = $derived(viewerFor(file))
+  const modes = $derived<Mode[]>([...(narrow ? ['edit', 'preview'] : ['edit', 'split', 'preview']) as Mode[], ...(viewer ? ['original'] as Mode[] : [])])
+  const shownMode = $derived<Mode>(narrow && mode === 'split' ? 'edit' : mode === 'original' && !viewer ? 'edit' : mode)
+  const describable = $derived(!!file && !/^(audio|video)\//.test(file.contentType) &&
+    !['application/zip', 'application/octet-stream', 'image/svg+xml', 'application/json'].includes(baseType(file.contentType)))
+  const extraction = $derived(
+    !file ? null
+    : file.extractionPending ? (app.me?.visionModel ? 'describing its images…' : 'images not described (no vision model)')
+    : file.extractedBy?.startsWith('vision:') ? `images described by ${file.extractedBy.slice('vision:'.length)}`
+    : file.extractedBy === 'agent' ? 'described by an agent'
+    : null)
+
+  function baseType(contentType: string) { return contentType.split(';')[0].trim().toLowerCase() }
+
+  function viewerFor(f: NoteFile | null): Viewer | null {
+    if (!f) return null
+    const t = baseType(f.contentType)
+    if (t.startsWith('image/') && t !== 'image/tiff') return 'image'
+    if (t === 'application/pdf') return 'pdf'
+    if (t === 'text/html') return 'html'
+    if (t.startsWith('audio/')) return 'audio'
+    if (t.startsWith('video/')) return 'video'
+    return null
+  }
+
+  function modeLabel(m: Mode) { return m === 'edit' && file ? 'Text' : m[0].toUpperCase() + m.slice(1) }
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let loadedId: string | null = null
 
@@ -57,6 +86,30 @@
     void app.revision
     if (id) api.noteContext(id).then(c => { if (app.selectedNoteId === id) context = c }).catch(() => {})
   })
+
+  // A file whose images are being described gets new text once ingest is done: show it unless the user is editing.
+  $effect(() => {
+    void app.revision
+    const current = untrack(() => note)
+    if (!current?.file?.extractionPending) return
+    api.note(current.id).then(n => {
+      if (app.selectedNoteId !== n.id || !note) return
+      const untouched = markdown === note.markdown && title === note.title
+      note = n
+      if (untouched) { markdown = n.markdown; title = n.title }
+    }).catch(() => {})
+  })
+
+  async function describe() {
+    if (!note) return
+    const again = !!note.file?.extractedBy?.startsWith('vision:')
+    if (!confirm(`${again ? 'Describe the file again' : 'Describe the images in this file'} with the vision model? It replaces the text of this note, including your edits.`)) return
+    await save()
+    try {
+      note = await api.describeFile(note.id)
+      app.schedulePoll(1000)
+    } catch (e) { app.notify(String(e)) }
+  }
 
   function onEdit(value: string) {
     markdown = value
@@ -112,8 +165,9 @@
       <input class="title" bind:value={title} onblur={saveTitle} onkeydown={e => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Title" />
       <div class="actions">
         <div class="seg" role="group" aria-label="Editor mode">
-          {#each (narrow ? ['edit', 'preview'] : ['edit', 'split', 'preview']) as Mode[] as m}
-            <button class:active={shownMode === m} onclick={() => setMode(m)}>{m[0].toUpperCase() + m.slice(1)}</button>
+          {#each modes as m}
+            <button class:active={shownMode === m} onclick={() => setMode(m)}
+              title={m === 'original' ? 'Show the file itself' : m === 'edit' && file ? 'Edit the text taken from the file' : undefined}>{modeLabel(m)}</button>
           {/each}
         </div>
         <button class="ask-this" title="Ask questions about this {fileName ? 'file' : 'note'} (Ctrl J)" onclick={() => note && askState.askAbout({ id: note.id, title: note.title, fileName })}>{narrow ? 'Ask' : 'Ask about this'}</button>
@@ -136,7 +190,12 @@
         <span class="muted">Folder</span>
         <input bind:value={folder} placeholder="auto (by topic)" onblur={saveFolder} onkeydown={e => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} />
       </label>
-      <span class="muted state">{saving ? 'Saving…' : fileName ? `Imported from ${fileName}` : note.source === 'agent' ? 'Written by an agent' : 'Saved'}</span>
+      <span class="muted state">{saving ? 'Saving…' : fileName ? `Imported from ${fileName}${extraction ? ` · ${extraction}` : ''}` : note.source === 'agent' ? 'Written by an agent' : 'Saved'}</span>
+      {#if describable && !file?.extractionPending}
+        <button class="ghost describe" onclick={describe} title="Have the vision model describe the photos, scanned pages and figures in this file">
+          {file?.extractedBy?.startsWith('vision:') ? 'Describe again' : 'Describe images'}
+        </button>
+      {/if}
     </div>
 
     {#if note.ingestError}
@@ -144,10 +203,26 @@
     {/if}
 
     <div class="body" class:split={shownMode === 'split'}>
-      {#if shownMode !== 'preview'}
+      {#if shownMode === 'original' && note.file}
+        {@const src = api.fileUrl(note)}
+        <div class="pane original" class:framed={viewer === 'pdf' || viewer === 'html'}>
+          {#if viewer === 'image'}
+            <img {src} alt={note.title} />
+          {:else if viewer === 'pdf'}
+            <iframe {src} title={note.file.name}></iframe>
+          {:else if viewer === 'html'}
+            <!-- Its scripts run, but in an opaque origin: no access to the app, its cookies or its API. -->
+            <iframe {src} title={note.file.name} sandbox="allow-scripts"></iframe>
+          {:else if viewer === 'audio'}
+            <audio {src} controls></audio>
+          {:else if viewer === 'video'}
+            <video {src} controls><track kind="captions" /></video>
+          {/if}
+        </div>
+      {:else if shownMode !== 'preview'}
         <div class="pane editor-pane"><Editor value={markdown} onchange={onEdit} /></div>
       {/if}
-      {#if shownMode !== 'edit'}
+      {#if shownMode === 'preview' || shownMode === 'split'}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="pane prose preview" onclick={onPreviewClick}>{@html html}</div>
       {/if}
@@ -193,6 +268,13 @@
   .pane { min-height: 0; overflow: auto; padding: 0 20px; }
   .body.split .editor-pane { border-right: 1px solid var(--border); }
   .preview { padding: 16px 24px; }
+  .original { padding: 16px; display: grid; place-items: center; background: var(--panel-2); }
+  .original.framed { padding: 0; place-items: stretch; }
+  .original img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius); }
+  .original iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+  .original video { max-width: 100%; max-height: 100%; }
+  .original audio { width: min(100%, 480px); }
+  .describe { height: 24px; padding: 0 10px; font-size: 12px; border-radius: var(--pill); }
   footer { border-top: 1px solid var(--border); padding: 8px 16px 12px; display: flex; flex-direction: column; gap: 6px; max-height: 30%; overflow: auto; }
   .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
   .row > .muted { width: 70px; flex-shrink: 0; }

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using Microsoft.Net.Http.Headers;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using SixthSense.Core.Ingest;
@@ -62,11 +63,11 @@ public static class SyncEndpoints
             }
         });
 
-        sync.MapGet("/items/{id}/content", async Task<Results<FileContentHttpResult, NotFound>> (string id, CurrentKnowledge k, CancellationToken ct) =>
+        sync.MapGet("/items/{id}/content", async Task<Results<FileContentHttpResult, NotFound>> (string id, HttpContext http, CurrentKnowledge k, CancellationToken ct) =>
         {
             var store = await k.StoreAsync();
             if (NoteId(id) is not { } noteId || !(await store.GetSnapshotAsync(ct)).Notes.TryGetValue(noteId, out var note)) return TypedResults.NotFound();
-            return Content(store, note);
+            return Content(store, note, http);
         });
 
         // A file dropped anywhere in the desktop folder: import it and let the server place it.
@@ -194,15 +195,28 @@ public static class SyncEndpoints
         return sync;
     }
 
-    /// <summary>The original file (or the note's markdown), with range support for on-demand hydration.</summary>
-    public static FileContentHttpResult Content(KnowledgeStore store, NoteNode note)
+    /// <summary>
+    /// The original file (or the note's markdown), with range support for on-demand hydration. <paramref name="inline"/>
+    /// serves it for display in the browser instead of as a download.
+    /// </summary>
+    public static FileContentHttpResult Content(KnowledgeStore store, NoteNode note, HttpContext? http = null, bool inline = false)
     {
         var name = FileTree.FileNameOf(note);
-        if (note.Data.HasBlob && store.GetBlob(note.Id) is { } blob)
-            return TypedResults.File(blob.Data, blob.Info.ContentType, name, lastModified: note.Data.UpdatedUtc, enableRangeProcessing: true);
-        return TypedResults.File(Encoding.UTF8.GetBytes(note.Data.Markdown), "text/markdown; charset=utf-8", name,
-            lastModified: note.Data.UpdatedUtc, enableRangeProcessing: true);
+        var (data, contentType) = note.Data.HasBlob && store.GetBlob(note.Id) is { } blob
+            ? (blob.Data, blob.Info.ContentType)
+            : (Encoding.UTF8.GetBytes(note.Data.Markdown), "text/markdown; charset=utf-8");
+        if (http is not null)
+        {
+            // Uploaded files come from anywhere (agents included): never let one run as part of the app.
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            if (IsScriptable(contentType)) http.Response.Headers.ContentSecurityPolicy = "sandbox allow-scripts";
+            if (inline) http.Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("inline") { FileNameStar = name }.ToString();
+        }
+        return TypedResults.File(data, contentType, inline ? null : name, lastModified: note.Data.UpdatedUtc, enableRangeProcessing: true);
     }
+
+    private static bool IsScriptable(string contentType) =>
+        contentType.Split(';')[0].Trim().ToLowerInvariant() is "text/html" or "image/svg+xml" or "application/xhtml+xml" or "text/xml" or "application/xml";
 
     private static List<SyncItem> Descendants(SyncTree tree, string id)
     {

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace SixthSense.Core.Model;
 
 /// <summary>Node labels used inside a knowledge file.</summary>
@@ -41,6 +43,12 @@ public sealed class NoteData
     public long? FileSize { get; set; }
     public string? FileHash { get; set; }
     public bool HasBlob { get; set; }
+    /// <summary>The original has images (a photo, scanned pages, figures) that a vision model has not described yet.</summary>
+    public bool ExtractionPending { get; set; }
+    /// <summary>Where the markdown of an imported file came from: <c>text</c>, <c>vision:&lt;model&gt;</c> or <c>agent</c>.</summary>
+    public string? ExtractedBy { get; set; }
+    /// <summary>Descriptions of the file's images by content hash, so a replaced file only sends new images to the model.</summary>
+    public Dictionary<string, ImageDescription>? ImageDescriptions { get; set; }
 
     // ---- automatic placement (desktop folder drops)
     /// <summary>Waiting for <c>PlacementService</c> to pick a folder once the note is embedded.</summary>
@@ -49,6 +57,19 @@ public sealed class NoteData
     public string? PlacementHint { get; set; }
     /// <summary>Client-generated id of the upload that created this note, so sync clients can retry safely.</summary>
     public string? SyncClientId { get; set; }
+}
+
+/// <summary>What a vision model saw in an image (also the structured output it is asked for).</summary>
+public sealed class ImageDescription
+{
+    [Description("Short title for the image, at most 8 words")]
+    public string Title { get; set; } = "";
+    [Description("1-4 sentences on what the image shows; for charts and diagrams include the key values, labels and relationships")]
+    public string Description { get; set; } = "";
+    [Description("All legible text in the image as markdown (keep headings, lists and tables); empty if there is none")]
+    public string Text { get; set; } = "";
+    [Description("True if the image is mainly a page of text, e.g. a scanned page or a screenshot of a document")]
+    public bool IsDocumentPage { get; set; }
 }
 
 public sealed class ChunkData
@@ -105,7 +126,13 @@ public sealed record Note(
     DateTime CreatedUtc,
     DateTime UpdatedUtc,
     Guid? TopicId,
-    string? IngestError);
+    string? IngestError,
+    NoteFile? File = null);
+
+/// <summary>The original file a note was imported from (kept in the knowledge file).</summary>
+/// <param name="ExtractionPending">Its images still wait for a vision model to describe them.</param>
+/// <param name="ExtractedBy"><c>text</c>, <c>vision:&lt;model&gt;</c> or <c>agent</c>.</param>
+public sealed record NoteFile(string Name, string ContentType, long Size, bool ExtractionPending, string? ExtractedBy);
 
 public sealed record NoteSummary(Guid Id, string Title, string Snippet, string? FolderPath, Guid? TopicId, DateTime UpdatedUtc, string? FileName = null);
 

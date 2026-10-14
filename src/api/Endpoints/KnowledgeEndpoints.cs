@@ -14,7 +14,7 @@ using SixthSense.Hosting;
 
 namespace SixthSense.Endpoints;
 
-public sealed record MeResponse(string Mode, string User, string? Email, string? File, string? ChatModel, string? EmbeddingModel);
+public sealed record MeResponse(string Mode, string User, string? Email, string? File, string? ChatModel, string? EmbeddingModel, string? VisionModel = null);
 public sealed record StatusResponse(int Notes, int Chunks, int Entities, int Topics, int Edges, IngestStatus Ingest, int IngestErrors);
 public sealed record CanvasUpdate(Dictionary<Guid, CanvasPosition> Positions);
 public sealed record NoteContext(IReadOnlyList<NoteRefDto> Outgoing, IReadOnlyList<NoteRefDto> Incoming, IReadOnlyList<Entity> Entities, IReadOnlyList<NoteRefDto> TopicPath);
@@ -33,7 +33,8 @@ public static class KnowledgeEndpoints
                 http.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value,
                 storage.Value.IsLocal ? Path.GetFileName(storage.Value.LocalFile) : null,
                 ai.ChatModel,
-                ai.EmbeddingModel));
+                ai.EmbeddingModel,
+                ai.VisionModel));
 
         api.MapGet("/status", async (CurrentKnowledge k, IngestQueue queue, CancellationToken ct) =>
         {
@@ -53,11 +54,11 @@ public static class KnowledgeEndpoints
         notes.MapGet("/{id:guid}", async Task<Results<Ok<Note>, NotFound>> (Guid id, CurrentKnowledge k, CancellationToken ct) =>
             await (await k.StoreAsync()).GetNoteAsync(id, ct) is { } n ? TypedResults.Ok(n) : TypedResults.NotFound());
 
-        // The original imported file (or the note as markdown).
-        notes.MapGet("/{id:guid}/file", async Task<Results<FileContentHttpResult, NotFound>> (Guid id, CurrentKnowledge k, CancellationToken ct) =>
+        // The original imported file (or the note as markdown); ?inline=true to show it in the browser.
+        notes.MapGet("/{id:guid}/file", async Task<Results<FileContentHttpResult, NotFound>> (Guid id, bool? inline, HttpContext http, CurrentKnowledge k, CancellationToken ct) =>
         {
             var store = await k.StoreAsync();
-            return (await store.GetSnapshotAsync(ct)).Notes.TryGetValue(id, out var n) ? SyncEndpoints.Content(store, n) : TypedResults.NotFound();
+            return (await store.GetSnapshotAsync(ct)).Notes.TryGetValue(id, out var n) ? SyncEndpoints.Content(store, n, http, inline ?? false) : TypedResults.NotFound();
         });
 
         notes.MapGet("/{id:guid}/context", async Task<Results<Ok<NoteContext>, NotFound>> (Guid id, CurrentKnowledge k, CancellationToken ct) =>
@@ -81,14 +82,16 @@ public static class KnowledgeEndpoints
         });
 
         // Dropped / uploaded files become notes (converted to markdown), then go through normal ingest.
-        notes.MapPost("/import", async (IFormFileCollection files, [FromForm] string? folderPath, [FromForm] bool? replace, CurrentKnowledge k, FileImportService importer, CancellationToken ct) =>
+        notes.MapPost("/import", async (IFormFileCollection files, [FromForm] string? folderPath, [FromForm] bool? replace, [FromForm] string? description,
+            CurrentKnowledge k, FileImportService importer, CancellationToken ct) =>
         {
             var store = await k.StoreAsync();
             var results = new List<ImportResult>();
             foreach (var file in files)
             {
                 await using var content = file.OpenReadStream();
-                results.Add(await importer.ImportAsync(store, k.UserKey, file.FileName, content, folderPath, replace ?? false, ct));
+                results.Add(await importer.ImportAsync(store, k.UserKey, file.FileName, content,
+                    new ImportOptions(folderPath, replace ?? false, Description: description), ct));
             }
             return results;
         })
@@ -97,10 +100,30 @@ public static class KnowledgeEndpoints
 
         notes.MapPatch("/{id:guid}", async Task<Results<Ok<Note>, NotFound>> (Guid id, NotePatch patch, CurrentKnowledge k, IngestQueue queue, CancellationToken ct) =>
         {
-            var note = await (await k.StoreAsync()).UpdateNoteAsync(id, patch, ct);
+            var store = await k.StoreAsync();
+            var note = await store.UpdateNoteAsync(id, patch, ct);
             if (note is null) return TypedResults.NotFound();
+            // Edited text is the user's: a vision model no longer overwrites it (POST /describe asks for that explicitly).
+            if (patch.Markdown is not null && note.File is { ExtractionPending: true })
+            {
+                await store.UpdateNoteDataAsync(id, d => d.ExtractionPending = false, ct);
+                note = await store.GetNoteAsync(id, ct) ?? note;
+            }
             if (patch.Title is not null || patch.Markdown is not null) queue.EnqueueNote(k.UserKey, id);
             return TypedResults.Ok(note);
+        });
+
+        // Describe the images of an imported file (again) with the vision model, replacing the note's text.
+        notes.MapPost("/{id:guid}/describe", async Task<Results<Ok<Note>, NotFound, ProblemHttpResult>> (Guid id, CurrentKnowledge k, IngestQueue queue, CancellationToken ct) =>
+        {
+            var store = await k.StoreAsync();
+            if (await store.GetNoteAsync(id, ct) is not { } note) return TypedResults.NotFound();
+            if (note.File is not { } file || !DocumentImporter.IsConverted(file.Name))
+                return TypedResults.Problem("Only imported documents and images can be described.", statusCode: StatusCodes.Status400BadRequest);
+            await store.UpdateNoteDataAsync(id, d => { d.ExtractionPending = true; d.ImageDescriptions = null; }, ct);
+            queue.EnqueueNote(k.UserKey, id);
+            // Without a vision model the file stays pending and is described once one is configured.
+            return TypedResults.Ok(await store.GetNoteAsync(id, ct) ?? note);
         });
 
         notes.MapDelete("/{id:guid}", async Task<Results<NoContent, NotFound>> (Guid id, CurrentKnowledge k, CancellationToken ct) =>

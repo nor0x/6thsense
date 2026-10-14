@@ -129,16 +129,23 @@ public sealed class ActivityChatClient(IChatClient inner, string? model) : Deleg
 
     private static long Chars(IEnumerable<ChatMessage> messages) => messages.Sum(m => (long)m.Text.Length);
 
-    /// <summary>The last user message (the actual request, which carries the note content sent), truncated.</summary>
+    /// <summary>
+    /// The last user message (the actual request, which carries the note content sent), truncated. Images and
+    /// other attachments are listed by type and size only.
+    /// </summary>
     private static string Args(IList<ChatMessage> messages, long? responseChars)
     {
         var prompt = messages.LastOrDefault(m => m.Role == ChatRole.User)?.Text ?? "";
-        return ActivityLog.SerializeArgs(new Dictionary<string, object?>
+        var args = new Dictionary<string, object?>
         {
             ["messages"] = messages.Count,
             ["prompt"] = AiActivity.Truncate(prompt, MaxPromptChars),
             ["responseChars"] = responseChars,
-        });
+        };
+        var attachments = messages.SelectMany(m => m.Contents).OfType<DataContent>()
+            .Select(d => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{d.MediaType} {d.Data.Length / 1024.0:0.#} KB")).ToList();
+        if (attachments.Count > 0) args["attachments"] = attachments;
+        return ActivityLog.SerializeArgs(args);
     }
 }
 

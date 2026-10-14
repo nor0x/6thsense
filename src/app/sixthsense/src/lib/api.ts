@@ -16,7 +16,12 @@ export interface Note {
   updatedUtc: string
   topicId: Guid | null
   ingestError: string | null
+  /** The original file a note was imported from, if it is kept (not for markdown / text files). */
+  file?: NoteFile | null
 }
+
+/** extractedBy: 'text', 'vision:<model>' or 'agent'. */
+export interface NoteFile { name: string; contentType: string; size: number; extractionPending: boolean; extractedBy: string | null }
 
 export interface NoteSummary { id: Guid; title: string; snippet: string; folderPath: string | null; topicId: Guid | null; updatedUtc: string; fileName?: string | null }
 
@@ -29,7 +34,7 @@ export interface NotePatch {
   canvas?: CanvasPosition
 }
 
-export interface Me { mode: 'local' | 'hosted'; user: string; email: string | null; file: string | null; chatModel: string | null; embeddingModel: string | null }
+export interface Me { mode: 'local' | 'hosted'; user: string; email: string | null; file: string | null; chatModel: string | null; embeddingModel: string | null; visionModel: string | null }
 
 export interface Status {
   notes: number; chunks: number; entities: number; topics: number; edges: number; ingestErrors: number
@@ -136,6 +141,10 @@ export const api = {
     request<Note>('POST', '/notes', { title, markdown, folderPath: folderPath || null }),
   updateNote: (id: Guid, patch: NotePatch) => request<Note>('PATCH', `/notes/${id}`, patch),
   deleteNote: (id: Guid) => request<void>('DELETE', `/notes/${id}`),
+  /** Have the vision model describe the file's images (again); replaces the note's text. */
+  describeFile: (id: Guid) => request<Note>('POST', `/notes/${id}/describe`),
+  /** URL of the original file for display in the page (served inline; HTML only runs sandboxed). */
+  fileUrl: (n: Note) => `/api/v1/notes/${n.id}/file?inline=true&v=${encodeURIComponent(n.updatedUtc)}`,
 
   search: (q: string, mode: 'Local' | 'Global' = 'Local', topK = 8) =>
     request<SearchResult>('GET', `/search?q=${encodeURIComponent(q)}&mode=${mode}&topK=${topK}`),
@@ -221,6 +230,7 @@ export interface ImportResult { fileName: string; noteId: Guid | null; title: st
 export const IMPORT_EXTENSIONS = [
   '.md', '.markdown', '.mdx', '.txt', '.text', '.log',
   '.pdf', '.docx', '.xlsx', '.pptx', '.doc', '.xls', '.ppt', '.odt', '.ods', '.odp', '.rtf', '.epub', '.html', '.htm', '.csv',
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff',
   '.cs', '.fs', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.py', '.go', '.rs', '.java', '.kt', '.swift', '.rb', '.php',
   '.c', '.h', '.cpp', '.hpp', '.sh', '.ps1', '.sql', '.json', '.yaml', '.yml', '.toml', '.xml', '.css', '.scss', '.svelte', '.vue',
 ]

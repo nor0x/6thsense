@@ -33,18 +33,26 @@ Relative paths are resolved against the working directory (`/app` in the image).
 
 ## AI providers
 
-Chat and embeddings are configured separately ([`AiProviders.cs`](../src/core/SixthSense.Core/AI/AiProviders.cs)). If either one is missing or broken, the error is logged and that part is switched off: no embeddings means keyword search only, and no chat means no entity extraction, topic names or answers. Startup logs a line like `AI chat: OpenAI gpt-6-luna; embeddings: disabled`. Check it after deploying.
+Chat, embeddings and vision are configured separately ([`AiProviders.cs`](../src/core/SixthSense.Core/AI/AiProviders.cs)). If one is missing or broken, the error is logged and that part is switched off: no embeddings means keyword search only, no chat means no entity extraction, topic names or answers, and no vision means images and scanned pages are filed by name only. Startup logs a line like `AI chat: OpenAI gpt-6-luna; embeddings: disabled; vision: OpenAI gpt-6-luna`. Check it after deploying.
 
 | Environment variable | Default | Used in | Where to get the value |
 |---|---|---|---|
-| `SIXTHSENSE_Ai__Chat__Provider` | `OpenAI` | [`AiProviders.cs:69`](../src/core/SixthSense.Core/AI/AiProviders.cs#L69) | One of `OpenAI`, `Anthropic`, `AzureFoundry`, `OpenRouter`, `Ollama`, `None` |
+| `SIXTHSENSE_Ai__Chat__Provider` | `OpenAI` | [`AiProviders.cs:105`](../src/core/SixthSense.Core/AI/AiProviders.cs#L105) | One of `OpenAI`, `Anthropic`, `AzureFoundry`, `OpenRouter`, `Ollama`, `None` |
 | `SIXTHSENSE_Ai__Chat__Model` | `gpt-6-luna` | same | Model id from the provider. For Azure Foundry, use the *deployment name*. |
-| `SIXTHSENSE_Ai__Chat__ApiKey` | empty | [`AiProviders.cs:74`](../src/core/SixthSense.Core/AI/AiProviders.cs#L74), [`:102`](../src/core/SixthSense.Core/AI/AiProviders.cs#L102) | See the table below. **Required for every provider except Ollama.** |
-| `SIXTHSENSE_Ai__Chat__Endpoint` | – | [`AiProviders.cs:94`](../src/core/SixthSense.Core/AI/AiProviders.cs#L94) | Only for `AzureFoundry` (required), `Ollama`, or an OpenAI-compatible proxy. Leave it unset otherwise; an empty string is not valid. |
-| `SIXTHSENSE_Ai__Embeddings__Provider` | `OpenAI` | [`AiProviders.cs:80`](../src/core/SixthSense.Core/AI/AiProviders.cs#L80) | As for chat, but `Anthropic` has no embeddings API |
+| `SIXTHSENSE_Ai__Chat__ApiKey` | empty | [`AiProviders.cs:110`](../src/core/SixthSense.Core/AI/AiProviders.cs#L110), [`:138`](../src/core/SixthSense.Core/AI/AiProviders.cs#L138) | See the table below. **Required for every provider except Ollama.** |
+| `SIXTHSENSE_Ai__Chat__Endpoint` | – | [`AiProviders.cs:130`](../src/core/SixthSense.Core/AI/AiProviders.cs#L130) | Only for `AzureFoundry` (required), `Ollama`, or an OpenAI-compatible proxy. Leave it unset otherwise; an empty string is not valid. |
+| `SIXTHSENSE_Ai__Embeddings__Provider` | `OpenAI` | [`AiProviders.cs:116`](../src/core/SixthSense.Core/AI/AiProviders.cs#L116) | As for chat, but `Anthropic` has no embeddings API |
 | `SIXTHSENSE_Ai__Embeddings__Model` | `text-embedding-3-large` | same | Changing it re-embeds every note |
 | `SIXTHSENSE_Ai__Embeddings__ApiKey` | empty | same | As for chat. With the same provider it can be the same key. |
 | `SIXTHSENSE_Ai__Embeddings__Endpoint` | – | same | As for chat |
+| `SIXTHSENSE_Ai__Vision__Provider` | `None` (= use the chat model) | [`AiProviders.cs:87`](../src/core/SixthSense.Core/AI/AiProviders.cs#L87) | A separate model for describing images, e.g. a cheaper one. Unset, the chat model does it; it must accept images (all current OpenAI, Anthropic and Azure chat models do; with Ollama pick a vision model such as `llama3.2-vision`). |
+| `SIXTHSENSE_Ai__Vision__Model`, `__ApiKey`, `__Endpoint` | – | same | As for chat |
+| `SIXTHSENSE_Ai__Vision__Enabled` | `true` | same | `false` never sends images to a provider. Images and scans are then kept and filed by name only. |
+| `SIXTHSENSE_Ai__Vision__MaxImagesPerFile` | `20` | [`VisualExtractor.cs`](../src/core/SixthSense.Core/Ingest/VisualExtractor.cs) | At most this many images per file are described (in document order) |
+| `SIXTHSENSE_Ai__Vision__MinImageArea` | `40000` | same | Images smaller than this (width × height in pixels) are skipped, as are those Xberg classifies as logos, icons or decoration |
+| `SIXTHSENSE_Ai__Vision__MaxImageBytes` | `4000000` | same | Larger images are re-encoded as JPEG, and skipped if still larger |
+
+Every image sent to the vision provider shows up in **Activity** as `chat:describe`, with its type and size (never its content). Descriptions are stored with the note, so a new version of a file only sends the images that changed.
 
 | Provider | API key from | Endpoint |
 |---|---|---|

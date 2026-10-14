@@ -24,11 +24,21 @@ public sealed class IngestPipeline(AiServices ai, MarkdownChunker chunker, Place
 
         var hash = Hash(note.Data.Title + "\n" + note.Data.Markdown + "\n" + ai.ChatModel);
         var model = ai.EmbeddingModel;
-        if (!force && note.Data.IngestHash == hash && note.Data.IngestModel == model && note.Data.IngestError is null) return false;
+        var describe = note.Data.ExtractionPending && note.Data.HasBlob && ai.Vision is not null;
+        if (!force && !describe && note.Data.IngestHash == hash && note.Data.IngestModel == model && note.Data.IngestError is null) return false;
         using var activity = AiActivity.Begin(store, "ingest", noteId);
 
         try
         {
+            // 0. images (photos, scans, figures) → text, so the rest of the pipeline can index them
+            string? describeError = null;
+            if (describe)
+            {
+                describeError = await DescribeAsync(store, note, ct);
+                note = (await store.GetSnapshotAsync(ct)).Notes.GetValueOrDefault(noteId) ?? note;
+                hash = Hash(note.Data.Title + "\n" + note.Data.Markdown + "\n" + ai.ChatModel);
+            }
+
             await EnsureEmbeddingModelAsync(store, ct);
 
             // 1. chunks (+ embeddings)
@@ -59,7 +69,7 @@ public sealed class IngestPipeline(AiServices ai, MarkdownChunker chunker, Place
             // 4. folder (existing topic / user folder, or a new one)
             await placement.PlaceAsync(store, noteId, ct);
 
-            await store.UpdateNoteDataAsync(noteId, d => { d.IngestHash = hash; d.IngestModel = model; d.IngestError = null; }, ct);
+            await store.UpdateNoteDataAsync(noteId, d => { d.IngestHash = hash; d.IngestModel = model; d.IngestError = describeError; }, ct);
             return true;
         }
         catch (OperationCanceledException) { throw; }
@@ -70,6 +80,50 @@ public sealed class IngestPipeline(AiServices ai, MarkdownChunker chunker, Place
             return false;
         }
     }
+
+    /// <summary>
+    /// Describes the images of an imported file and puts the descriptions into the note's markdown. A title is only
+    /// taken from the images when the file had none of its own. Returns an error to show on the note, if any; the
+    /// note stays pending then, so the next ingest tries again.
+    /// </summary>
+    private async Task<string?> DescribeAsync(KnowledgeStore store, NoteNode note, CancellationToken ct)
+    {
+        if (store.GetBlob(note.Id) is not { } blob || !DocumentImporter.IsConverted(blob.Info.FileName))
+        {
+            await store.UpdateNoteDataAsync(note.Id, d => d.ExtractionPending = false, ct);
+            return null;
+        }
+
+        VisualExtraction result;
+        try
+        {
+            using var _ = AiActivity.Begin(store, "describe", note.Id);
+            result = await new VisualExtractor(ai.Vision!, ai.VisionSettings).ExtractAsync(blob.Info.FileName, blob.Data, note.Data.ImageDescriptions, ct);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Describing the images of note {NoteId} failed", note.Id);
+            return $"Could not describe the images: {ex.Message}";
+        }
+
+        if (result.Markdown is not null)
+        {
+            var untitled = note.Data.Title == ImportedTitle(blob.Info.FileName);
+            await store.UpdateNoteAsync(note.Id, new NotePatch(Title: untitled ? result.Title : null, Markdown: result.Markdown), ct);
+        }
+        await store.UpdateNoteDataAsync(note.Id, d =>
+        {
+            d.ExtractionPending = false;
+            d.ExtractedBy = result.Markdown is null ? d.ExtractedBy ?? "text" : "vision:" + ai.VisionModel;
+            d.ImageDescriptions = result.Descriptions.Count > 0 ? result.Descriptions : null;
+        }, ct);
+        return null;
+    }
+
+    /// <summary>The title an import gets when the file has no heading of its own (see <see cref="DocumentImporter"/>).</summary>
+    internal static string ImportedTitle(string fileName) =>
+        Path.GetFileNameWithoutExtension(fileName).Trim() is { Length: > 0 } t ? t : fileName;
 
     private async Task ExtractGraphAsync(KnowledgeStore store, Guid noteId, NoteData note, IChatClient chat, CancellationToken ct)
     {
