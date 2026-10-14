@@ -100,6 +100,31 @@
     return n.data.noteId ? r > 30 : r > 24
   }
 
+  // Labels are sized in screen pixels, so they stay readable however small the stage is (phones).
+  const TOPIC_PX = 15
+  const NOTE_PX = 13
+  let stageW = $state(0)
+  let stageH = $state(0)
+  /** Screen pixels per SVG unit (the viewBox is fitted with "meet"). */
+  const px = $derived(Math.min(stageW, stageH) / view[2] || 1)
+
+  const fontPx = (n: PNode) => (n.data.noteId ? NOTE_PX : TOPIC_PX)
+
+  /** The name wrapped onto at most two lines that fit inside the circle, or none if it's too small to label. */
+  function labelLines(n: PNode): string[] {
+    if (!labelVisible(n)) return []
+    const fs = fontPx(n)
+    const max = Math.floor((n.r * px * 1.6) / (fs * 0.56))
+    if (max < 4) return []
+    const cut = (s: string) => (s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s)
+    const words = n.data.name.split(/\s+/)
+    let first = ''
+    while (words.length && (first ? first.length + 1 + words[0].length : words[0].length) <= max) first = first ? `${first} ${words.shift()}` : words.shift()!
+    if (!first) return [cut(words.join(' '))]
+    const rest = words.join(' ')
+    return rest && n.r * px > fs * 2.2 ? [first, cut(rest)] : [rest ? cut(n.data.name) : first]
+  }
+
   // ---- free pan / zoom (wheel, drag, pinch) ----
 
   /** Client pixel → SVG units, honouring preserveAspectRatio="xMidYMid meet". */
@@ -208,7 +233,7 @@
     {/if}
   </header>
 
-  <div class="stage">
+  <div class="stage" bind:clientWidth={stageW} bind:clientHeight={stageH}>
     {#if root && root.children?.length}
       <svg
         bind:this={svg}
@@ -241,9 +266,12 @@
           {/if}
         {/each}
         {#each nodes as n (n.data.key)}
-          {#if n.depth > 0 && labelVisible(n)}
-            <text x={n.x} y={n.y} font-size={(n.data.noteId ? 11 : 14) / k} class:topic={!n.data.noteId}>
-              {n.data.name.length > 28 ? n.data.name.slice(0, 26) + '…' : n.data.name}
+          {@const lines = n.depth > 0 ? labelLines(n) : []}
+          {#if lines.length}
+            <text x={n.x} y={n.y} font-size={fontPx(n) / px} class:topic={!n.data.noteId}>
+              {#each lines as line, i}
+                <tspan x={n.x} dy={i === 0 ? `${-(lines.length - 1) * 0.6}em` : '1.2em'}>{line}</tspan>
+              {/each}
             </text>
           {/if}
         {/each}
@@ -284,7 +312,7 @@
   circle.leaf:hover, circle.selected { fill-opacity: .9; }
   circle.selected { stroke: var(--text); stroke-opacity: 1; }
   circle.leaf.highlight { fill-opacity: .95; stroke: var(--text); stroke-opacity: 1; stroke-width: 3px !important; }
-  text { text-anchor: middle; dominant-baseline: middle; pointer-events: none; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: .25em; stroke-linejoin: round; }
+  text { text-anchor: middle; dominant-baseline: middle; pointer-events: none; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: .2em; stroke-linejoin: round; }
   text.topic { font-weight: 650; }
   .info { position: absolute; left: 16px; bottom: 16px; max-width: 360px; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 12px 16px; box-shadow: var(--shadow-md); font-size: 13px; }
   .info p { margin: 6px 0 0; color: var(--muted); }
