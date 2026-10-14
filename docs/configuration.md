@@ -101,3 +101,36 @@ If the app isn't found, `az` is pointed at another subscription. Switch with `az
 ### Pitfall: Git Bash rewrites paths
 
 Running `az webapp config appsettings set --settings SIXTHSENSE_Hosted__KeysDir=/home/data/keys` from Git Bash (including the copies bundled with Fork or VS Code) stores `C:/Program Files/Git/home/data/keys`. MSYS rewrites anything that looks like a POSIX path into a Windows path. Inside the Linux container that becomes a relative path under `/app`, which is not persistent. Use the script, PowerShell, or `MSYS_NO_PATHCONV=1 az …`.
+
+## Deploying on every push
+
+The `deploy` job in [`container.yml`](../.github/workflows/container.yml) runs after every push to `main`. It waits for the image build, points the App Service at `ghcr.io/nor0x/6thsense:sha-<commit>` and polls `/healthz` until the new container answers. The App Service's *Deployment Center* then shows which commit is live. To roll back, open an older run of the workflow and use *Re-run jobs → deploy*.
+
+The job only swaps the image. App settings stay with `azure-appsettings.ps1` (above), so secrets never pass through GitHub. Until `AZURE_CLIENT_ID` is set, the job is skipped.
+
+One-time setup, in PowerShell (`az login` first). GitHub signs in to Azure with OIDC, so there's no password or secret to rotate:
+
+```powershell
+$rg = 'rg-sixthsense'; $app = 'sixthsense-5821'; $repo = 'nor0x/6thsense'
+
+# An Entra app that may only change this one App Service
+$appId = az ad app create --display-name sixthsense-deploy --query appId -o tsv
+az ad sp create --id $appId
+az role assignment create --assignee $appId --role 'Website Contributor' --scope (az webapp show -g $rg -n $app --query id -o tsv)
+
+# Trust GitHub Actions runs of this repo's "production" environment
+@{ name = 'github-production'; issuer = 'https://token.actions.githubusercontent.com'
+   subject = "repo:${repo}:environment:production"; audiences = @('api://AzureADTokenExchange') } |
+  ConvertTo-Json | Set-Content fic.json
+az ad app federated-credential create --id $appId --parameters '@fic.json'; Remove-Item fic.json
+
+# Repository variables the job reads (IDs, not secrets)
+gh variable set AZURE_CLIENT_ID --repo $repo --body $appId
+gh variable set AZURE_TENANT_ID --repo $repo --body (az account show --query tenantId -o tsv)
+gh variable set AZURE_SUBSCRIPTION_ID --repo $repo --body (az account show --query id -o tsv)
+gh variable set AZURE_WEBAPP_NAME --repo $repo --body $app
+```
+
+Without `gh`, set the four variables under GitHub → **Settings** → *Secrets and variables* → **Actions** → *Variables*. The first run creates the `production` environment. Under **Settings** → *Environments* you can add required reviewers there, if a push to `main` shouldn't go live without approval.
+
+The App Service pulls the image itself. If the GitHub package is private, give it a token with `read:packages`: `az webapp config container set -g $rg -n $app --container-registry-url https://ghcr.io --container-registry-user <github-user> --container-registry-password <token>`. Or make the package public under GitHub → **Packages** → *6thsense* → *Package settings*.
