@@ -36,11 +36,12 @@
     <Exec Command="npm run build" WorkingDirectory="$(SpaRoot)" />
   </Target>
 
-  <!-- Embed whatever is in dist/ (items are added at execution time so a fresh build is picked up). -->
+  <!-- Embed whatever is in dist/ (items are added at execution time so a fresh build is picked up).
+       The Link uses "/": on Linux a "\" ends up in the manifest as part of the file name ("spa\index.html"), not as a directory. -->
   <Target Name="EmbedSpa" AfterTargets="BuildSpa" BeforeTargets="PrepareForBuild">
     <ItemGroup>
       <_SpaFile Include="$(SpaRoot)dist\**\*" />
-      <EmbeddedResource Include="@(_SpaFile)" Link="spa\%(_SpaFile.RecursiveDir)%(_SpaFile.Filename)%(_SpaFile.Extension)" />
+      <EmbeddedResource Include="@(_SpaFile)" Link="spa/%(_SpaFile.RecursiveDir)%(_SpaFile.Filename)%(_SpaFile.Extension)" />
     </ItemGroup>
   </Target>
 
