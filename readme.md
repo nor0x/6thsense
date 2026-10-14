@@ -148,7 +148,7 @@ The image (`Dockerfile`) keeps all state in the `/data` volume: `users.db` (acco
 | `SIXTHSENSE_AllowedHosts` | Host names to answer, e.g. `6thsen.se` |
 | `SIXTHSENSE_Ai__*` | AI providers, as above |
 
-Every variable, where it is used and where to get its value: [docs/configuration.md](docs/configuration.md). Azure App Service: `./azure-appsettings.ps1` sets them from `appsettings.json` + a git-ignored `appsettings.Azure.json` (see the doc). Every push to `main` deploys the new image once [set up](docs/configuration.md#deploying-on-every-push).
+Every variable, where it is used and where to get its value: [docs/configuration.md](docs/configuration.md). Azure App Service: `./azure-appsettings.ps1` sets them from `appsettings.json` + a git-ignored `appsettings.Azure.json` (see the doc). Every push to `main` deploys the new image once [set up](docs/configuration.md#deploying-on-every-push). `./azure-deploy.ps1` deploys or rolls back a commit's image by hand.
 
 Serve it over HTTPS: session cookies are `Secure`, so put a TLS-terminating proxy (Caddy, Traefik, or your PaaS router) in front. `GET /healthz` is an unauthenticated health check. Sign-in links are rate-limited (5 per minute per IP, 5 per hour per address), expire after 15 minutes and work once.
 

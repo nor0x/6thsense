@@ -106,6 +106,14 @@ Running `az webapp config appsettings set --settings SIXTHSENSE_Hosted__KeysDir=
 
 The `deploy` job in [`container.yml`](../.github/workflows/container.yml) runs after every push to `main`. It waits for the image build, points the App Service at `ghcr.io/nor0x/6thsense:sha-<commit>` and polls `/healthz` until the new container answers. The App Service's *Deployment Center* then shows which commit is live. To roll back, open an older run of the workflow and use *Re-run jobs → deploy*.
 
+[`azure-deploy.ps1`](../azure-deploy.ps1) does the same from your machine with the Azure CLI. Use it before the job is set up, or to roll back without going through GitHub. It points the App Service (`AppService` in `appsettings.Azure.json`, or `-Name` / `-ResourceGroup`) at a commit's image and waits until `/healthz` reports that commit. The commit must be on `origin/main`, since CI only builds images for `main`.
+
+```powershell
+./azure-deploy.ps1 -WhatIf          # show what's running and what would be deployed
+./azure-deploy.ps1                  # deploy HEAD (pushed to main)
+./azure-deploy.ps1 -Ref 43eaf14     # roll back to an earlier commit
+```
+
 The job only swaps the image. App settings stay with `azure-appsettings.ps1` (above), so secrets never pass through GitHub. Until `AZURE_CLIENT_ID` is set, the job is skipped.
 
 One-time setup, in PowerShell (`az login` first). GitHub signs in to Azure with OIDC, so there's no password or secret to rotate:
