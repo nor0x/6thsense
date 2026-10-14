@@ -89,6 +89,8 @@ A **SixthSense** folder in Explorer's navigation pane (Windows, Cloud Files API)
 
 It syncs with a local knowledge file (the app runs `sixthsense serve` itself) or a SixthSense server (sign in through the browser; the app gets its own API key, revocable under **Account**).
 
+Windows: every [release](../../releases) has `sixthsense-desktop-<version>-win-x64.zip` with `sixthsense-desktop.exe` and `sixthsense.exe` (keep them in one folder for local mode). It isn't code-signed yet, so SmartScreen asks on first run.
+
 ```bash
 # Windows: tray app, next to sixthsense.exe for local mode
 dotnet publish src/desktop/windows/SixthSense.Desktop.Windows -c Release -o artifacts/desktop-win

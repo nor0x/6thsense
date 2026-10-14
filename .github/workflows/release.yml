@@ -52,9 +52,42 @@ jobs:
           name: ${{ matrix.rid }}
           path: dist/*
 
+  desktop-windows:
+    name: Publish Windows desktop app
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # The bundled server embeds the Svelte app (see src/api/SixthSense.csproj).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/app/sixthsense/package-lock.json
+      # The tray app runs sixthsense.exe from its own folder for local mode, so both go into one folder.
+      - name: Publish
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          dotnet publish src/desktop/windows/SixthSense.Desktop.Windows -c Release -r win-x64 -p:Version=$version -o out
+          dotnet publish src/api -c Release -r win-x64 -p:Version=$version -o out
+      - name: Archive
+        run: |
+          rm -f out/*.pdb
+          mkdir -p dist
+          7z a "dist/sixthsense-desktop-${GITHUB_REF_NAME}-win-x64.zip" ./out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-win-x64
+          path: dist/*
+
   release:
     name: GitHub release
-    needs: binaries
+    needs: [binaries, desktop-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
