@@ -37,11 +37,15 @@
   </Target>
 
   <!-- Embed whatever is in dist/ (items are added at execution time so a fresh build is picked up).
-       The Link uses "/": on Linux a "\" ends up in the manifest as part of the file name ("spa\index.html"), not as a directory. -->
+       The Link uses the build machine's separator, the only one the manifest generator treats as a directory
+       (it would keep "spa\index.html" on Linux, or "spa/index.html" on Windows, as one file name). -->
   <Target Name="EmbedSpa" AfterTargets="BuildSpa" BeforeTargets="PrepareForBuild">
+    <PropertyGroup>
+      <_SpaSep>$([System.IO.Path]::DirectorySeparatorChar)</_SpaSep>
+    </PropertyGroup>
     <ItemGroup>
       <_SpaFile Include="$(SpaRoot)dist\**\*" />
-      <EmbeddedResource Include="@(_SpaFile)" Link="spa/%(_SpaFile.RecursiveDir)%(_SpaFile.Filename)%(_SpaFile.Extension)" />
+      <EmbeddedResource Include="@(_SpaFile)" Link="spa$(_SpaSep)%(_SpaFile.RecursiveDir)%(_SpaFile.Filename)%(_SpaFile.Extension)" />
     </ItemGroup>
   </Target>
 
