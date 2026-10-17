@@ -73,7 +73,7 @@ public static class AppFactory
             app.UseApiActivity();
         }
 
-        // X-Revision is the commit the image was built from (SIXTHSENSE_Revision, set in the Dockerfile), so the deploy job can tell the new container from the old one.
+        // X-Revision is the commit this build came from (Revision, written by the deploy workflow), so the deploy job can tell the new build from the old one.
         var revision = app.Configuration["Revision"];
         app.MapGet("/healthz", (HttpResponse response) =>
         {

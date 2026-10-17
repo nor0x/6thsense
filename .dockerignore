@@ -12,3 +12,4 @@ artifacts/
 .env
 *.db
 appsettings.Azure.json
+appsettings.MonsterASP.json

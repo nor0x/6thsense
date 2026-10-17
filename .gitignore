@@ -485,7 +485,9 @@ $RECYCLE.BIN/
 data/
 *.db
 
-# Azure App Service settings with secrets (template: appsettings.Azure.example.json)
+# MonsterASP production settings with secrets (template: appsettings.MonsterASP.example.json)
+appsettings.MonsterASP.json
+# Old Azure settings, kept out of git in case a local copy is left
 appsettings.Azure.json
 
 # Personal setup notes (not for the repo)

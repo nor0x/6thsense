@@ -4,32 +4,32 @@ Every setting has a JSON path (as in [`appsettings.json`](../src/api/appsettings
 
 Sources are applied in this order, and later ones win ([`AppFactory.cs:17`](../src/api/Hosting/AppFactory.cs#L17)):
 
-1. `appsettings.json`, which ships inside the binary and the image. Only non-secret defaults belong here.
+1. `appsettings.json`, which ships inside the binary and the image. Only non-secret defaults belong here. In the Production environment, `appsettings.Production.json` next to the binary follows; MonsterASP gets its settings this way ([below](#deploying-to-monsterasp)).
 2. `~/.sixthsense/config.json`
 3. `sixthsense.json` next to the knowledge file (local mode only)
-4. `SIXTHSENSE_*` environment variables. This is how the container, `.env` and Azure App Service settings work.
+4. `SIXTHSENSE_*` environment variables. This is how the container and `.env` work.
 
-Secrets (the Resend and AI keys) only ever go into environment variables. Never put them in `appsettings.json`, which is committed and baked into the image.
+Secrets (the Resend and AI keys) only ever go into environment variables or a settings file that exists only on the server. Never put them in `appsettings.json`, which is committed and baked into the binary and the image.
 
 ## Hosted server (`sixthsense host`)
 
 | Environment variable | Default | Required | Used in | Where to get the value |
 |---|---|---|---|---|
-| `SIXTHSENSE_Hosted__PublicUrl` | – | **yes**, outside Development | Startup check [`HostedAuth.cs:37`](../src/api/Hosting/HostedAuth.cs#L37). Base URL of magic links [`AuthEndpoints.cs:110`](../src/api/Endpoints/AuthEndpoints.cs#L110). | The origin users type in the browser, with `https://` and no trailing slash. On Azure, use App Service → **Overview** → *Default domain* (`https://sixthsense-5821.azurewebsites.net`), or a domain bound under **Custom domains** (`https://6thsen.se`). |
-| `SIXTHSENSE_AllowedHosts` | `*` | recommended | ASP.NET Core host filtering, built into the web host. Requests with any other `Host` header get a 400. | Host names only, with no scheme or port, separated by `;`. For example `sixthsense-5821.azurewebsites.net;6thsen.se`. Keep it in sync with `PublicUrl` and custom domains. |
-| `SIXTHSENSE_Hosted__TrustProxy` | `false` (`true` in the image) | yes, behind a proxy | Forwarded headers [`HostedAuth.cs:88`](../src/api/Hosting/HostedAuth.cs#L88) | `true` on App Service: TLS ends at Azure's front end, which forwards `X-Forwarded-Proto`. Without it the app thinks requests are plain HTTP. |
-| `SIXTHSENSE_Hosted__UsersFile` | `data/users.db` (`/data/users.db` in the image) | yes | [`UserDirectory.cs:34`](../src/api/Hosting/UserDirectory.cs#L34): SQLite file with accounts, API-key hashes and pending sign-in tokens | Fixed path on persistent storage. On App Service: `/home/data/users.db`. |
-| `SIXTHSENSE_Hosted__KeysDir` | `data/keys` (`/data/keys` in the image) | yes | [`HostedAuth.cs:56`](../src/api/Hosting/HostedAuth.cs#L56): ASP.NET Data Protection keys that encrypt session cookies. Losing them signs everyone out. | Fixed path on persistent storage. On App Service: `/home/data/keys`. |
-| `SIXTHSENSE_Storage__Root` | `data/users` (`/data/users` in the image) | yes | [`KnowledgeFileRegistry.cs:42`](../src/core/SixthSense.Core/Storage/KnowledgeFileRegistry.cs#L42): one knowledge file `<userId>.db` per user | Fixed path on persistent storage. On App Service: `/home/data/users`. |
+| `SIXTHSENSE_Hosted__PublicUrl` | – | **yes**, outside Development | Startup check [`HostedAuth.cs:37`](../src/api/Hosting/HostedAuth.cs#L37). Base URL of magic links [`AuthEndpoints.cs:110`](../src/api/Endpoints/AuthEndpoints.cs#L110). | The origin users type in the browser, with `https://` and no trailing slash. For example `https://6thsen.se`, or the site address MonsterASP assigns. |
+| `SIXTHSENSE_AllowedHosts` | `*` | recommended | ASP.NET Core host filtering, built into the web host. Requests with any other `Host` header get a 400. | Host names only, with no scheme or port, separated by `;`. For example `6thsen.se;www.6thsen.se`. Keep it in sync with `PublicUrl` and custom domains. |
+| `SIXTHSENSE_Hosted__TrustProxy` | `false` (`true` in the image) | yes, behind a proxy | Forwarded headers [`HostedAuth.cs:88`](../src/api/Hosting/HostedAuth.cs#L88) | `true` when a reverse proxy terminates TLS and forwards `X-Forwarded-Proto` (the container setup); without it the app thinks requests are plain HTTP. `false` on MonsterASP, where IIS terminates TLS itself. |
+| `SIXTHSENSE_Hosted__UsersFile` | `data/users.db` (`/data/users.db` in the image) | yes | [`UserDirectory.cs:34`](../src/api/Hosting/UserDirectory.cs#L34): SQLite file with accounts, API-key hashes and pending sign-in tokens | Fixed path on persistent storage. On MonsterASP: `../data/users.db`. |
+| `SIXTHSENSE_Hosted__KeysDir` | `data/keys` (`/data/keys` in the image) | yes | [`HostedAuth.cs:56`](../src/api/Hosting/HostedAuth.cs#L56): ASP.NET Data Protection keys that encrypt session cookies. Losing them signs everyone out. | Fixed path on persistent storage. On MonsterASP: `../data/keys`. |
+| `SIXTHSENSE_Storage__Root` | `data/users` (`/data/users` in the image) | yes | [`KnowledgeFileRegistry.cs:42`](../src/core/SixthSense.Core/Storage/KnowledgeFileRegistry.cs#L42): one knowledge file `<userId>.db` per user | Fixed path on persistent storage. On MonsterASP: `../data/users`. |
 
-Relative paths are resolved against the working directory (`/app` in the image). That folder is not persistent, and the app user can't write to it.
+Relative paths are resolved against the working directory (`/app` in the image, `wwwroot` on MonsterASP). In the image that folder is not persistent, and the app user can't write to it.
 
 ## Email (magic-link sign-in)
 
 | Environment variable | Default | Required | Used in | Where to get the value |
 |---|---|---|---|---|
 | `SIXTHSENSE_Email__Resend__ApiKey` | empty | **yes**, for real sign-ins | [`HostedAuth.cs:46`](../src/api/Hosting/HostedAuth.cs#L46) picks the sender. [`Email.cs:35`](../src/api/Hosting/Email.cs#L35) sends it as the Bearer token to `api.resend.com`. **When it's empty, links are only written to the log** ([`Email.cs:50`](../src/api/Hosting/Email.cs#L50)), so nobody receives an email. | [resend.com](https://resend.com) → **API Keys** → *Create API Key*, permission *Sending access* (optionally limited to your domain). It starts with `re_` and is shown only once. |
-| `SIXTHSENSE_Email__From` | `6thsense <login@6thsen.se>` | no | [`Email.cs:33`](../src/api/Hosting/Email.cs#L33) | Any address on a domain that is **verified** in Resend → **Domains** → *Add domain*. Then add the DKIM/SPF (and optional DMARC) DNS records it shows at your DNS provider and wait for *Verified*. Resend rejects mail from unverified domains (the error is in the log). An `*.azurewebsites.net` domain can't be verified, because you can't add DNS records to it. Until you have your own domain, use `6thsense <onboarding@resend.dev>`. Resend only delivers that sender's mail to the email address of your Resend account. |
+| `SIXTHSENSE_Email__From` | `6thsense <login@6thsen.se>` | no | [`Email.cs:33`](../src/api/Hosting/Email.cs#L33) | Any address on a domain that is **verified** in Resend → **Domains** → *Add domain*. Then add the DKIM/SPF (and optional DMARC) DNS records it shows at your DNS provider and wait for *Verified*. Resend rejects mail from unverified domains (the error is in the log). A hosting provider's subdomain can't be verified, because you can't add DNS records to it. Until you have your own domain, use `6thsense <onboarding@resend.dev>`. Resend only delivers that sender's mail to the email address of your Resend account. |
 
 ## AI providers
 
@@ -60,7 +60,7 @@ Every image sent to the vision provider shows up in **Activity** as `chat:descri
 | Anthropic (chat only) | [console.anthropic.com](https://console.anthropic.com) → **Settings → API Keys** (`sk-ant-…`) | – |
 | AzureFoundry | Azure portal → your Azure OpenAI / AI Foundry resource → **Keys and Endpoint** → *KEY 1* | Same page, e.g. `https://<resource>.openai.azure.com` (`/openai/v1` is appended automatically) |
 | OpenRouter | [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) (`sk-or-…`) | Defaults to `https://openrouter.ai/api/v1` |
-| Ollama | none | URL of your Ollama server. It must be reachable from Azure; `localhost` won't work there. |
+| Ollama | none | URL of your Ollama server. It must be reachable from the server; `localhost` won't work there. |
 
 ## Activity log
 
@@ -72,79 +72,49 @@ What agents (MCP, API keys) and the AI provider did with a user's knowledge is r
 | `SIXTHSENSE_Activity__RetentionDays` | `90` | same | Entries older than this are deleted |
 | `SIXTHSENSE_Activity__MaxEntries` | `50000` | same | Only the newest entries per knowledge file are kept |
 
-## Azure App Service platform settings
+## Deploying to MonsterASP
 
-These aren't read by SixthSense itself.
+[`deploy.yml`](../.github/workflows/deploy.yml) runs after every push to `main` that touches `src/` (except the desktop apps) or `tests/`, and on demand (*Actions* → **deploy** → *Run workflow*). It runs the tests, publishes the server framework-dependent, uploads it over SFTP to `/wwwroot` while an `app_offline.htm` keeps IIS from locking the files, and then polls `/healthz` until it returns this commit in its `X-Revision` header. To roll back, open an older run of the workflow and use *Re-run all jobs*.
 
-| Setting | Value | Why |
+The workflow writes two files into the release:
+
+- `web.config`, which starts `dotnet sixthsense.dll host` in-process. Without the `host` argument the binary would start the local single-user app.
+- `appsettings.Production.json` (the site runs in the Production environment, so it is loaded on top of `appsettings.json`). It is the `APPSETTINGS_PRODUCTION` secret merged over these defaults, plus `Revision` (the commit):
+
+| Setting | Default | |
 |---|---|---|
-| `WEBSITES_PORT` | `8080` | Tells App Service which container port to route traffic to |
-| `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | Mounts the persistent `/home` share into the container. Without it, all data is lost on restart. |
-| `ASPNETCORE_HTTP_PORTS` | `8080` | Kestrel's port. The image already sets it, so this is only explicit. |
+| `Storage:Root` | `../data/users` | Knowledge files, one per user |
+| `Hosted:UsersFile` | `../data/users.db` | Accounts, API-key hashes, sign-in tokens |
+| `Hosted:KeysDir` | `../data/keys` | Cookie keys. Losing them signs everyone out. |
+| `Hosted:TrustProxy` | `false` | IIS terminates TLS itself, so there is no proxy to trust |
 
-Note: `/home` is a network share (Azure Storage). That's fine for a small number of users. If you see SQLite locking errors under load, move the data to a Premium plan or a dedicated Azure Files mount.
+Relative paths resolve against `wwwroot`, so the data sits in a `data` folder next to it, where deploys never touch it. Back it up over SFTP. If the site can't write there (startup fails with *access denied*), set the three paths to `App_Data/...` in the secret instead; IIS never serves that folder and the upload doesn't delete it.
 
-## Deploying the settings to Azure
+### One-time setup
 
-[`azure-appsettings.ps1`](../azure-appsettings.ps1) builds every setting above from `src/api/appsettings.json` (defaults) plus `appsettings.Azure.json` (Azure paths and secrets; git-ignored and never copied into the image), checks them, and sets them with the Azure CLI:
+Repository secrets (GitHub → **Settings** → *Secrets and variables* → **Actions**):
 
-```powershell
-az login
-./azure-appsettings.ps1            # first run creates appsettings.Azure.json from the example; fill in ResourceGroup and the keys
-./azure-appsettings.ps1 -WhatIf    # shows each setting (new/changed/same, secrets masked) and changes nothing
-./azure-appsettings.ps1            # apply; the app restarts
-./azure-appsettings.ps1 -Prune     # also remove SIXTHSENSE_* settings that are no longer in the files
+| Secret | Value |
+|---|---|
+| `MONSTERASP_HOST` | SFTP host from the MonsterASP control panel (your site's FTP/SFTP access) |
+| `MONSTERASP_USERNAME` | SFTP user from the same page |
+| `MONSTERASP_PASSWORD` | Its password |
+| `APPSETTINGS_PRODUCTION` | The production settings as JSON: `Hosted:PublicUrl` (required), `AllowedHosts`, the Resend key and the AI keys. Any setting from this page can go here. |
+
+Keep the production settings in `appsettings.MonsterASP.json` (git-ignored; copy [`appsettings.MonsterASP.example.json`](../appsettings.MonsterASP.example.json)) and upload it with:
+
+```bash
+gh secret set APPSETTINGS_PRODUCTION < appsettings.MonsterASP.json
 ```
 
-If the app isn't found, `az` is pointed at another subscription. Switch with `az account set -s <subscription>`.
-
-### Pitfall: Git Bash rewrites paths
-
-Running `az webapp config appsettings set --settings SIXTHSENSE_Hosted__KeysDir=/home/data/keys` from Git Bash (including the copies bundled with Fork or VS Code) stores `C:/Program Files/Git/home/data/keys`. MSYS rewrites anything that looks like a POSIX path into a Windows path. Inside the Linux container that becomes a relative path under `/app`, which is not persistent. Use the script, PowerShell, or `MSYS_NO_PATHCONV=1 az …`.
-
-## Deploying on every push
-
-The `deploy` job in [`container.yml`](../.github/workflows/container.yml) runs after every push to `main`. It waits for the image build, points the App Service at `ghcr.io/nor0x/6thsense:sha-<commit>` and polls `/healthz` until the new container answers. The App Service's *Deployment Center* then shows which commit is live. To roll back, open an older run of the workflow and use *Re-run jobs → deploy*.
-
-[`azure-deploy.ps1`](../azure-deploy.ps1) does the same from your machine with the Azure CLI. Use it before the job is set up, or to roll back without going through GitHub. It points the App Service (`AppService` in `appsettings.Azure.json`, or `-Name` / `-ResourceGroup`) at a commit's image and waits until `/healthz` reports that commit. The commit must be on `origin/main`, since CI only builds images for `main`.
+PowerShell has no `<` redirection, so pipe the file in instead:
 
 ```powershell
-./azure-deploy.ps1 -WhatIf          # show what's running and what would be deployed
-./azure-deploy.ps1                  # deploy HEAD (pushed to main)
-./azure-deploy.ps1 -Ref 43eaf14     # roll back to an earlier commit
+Get-Content -Raw appsettings.MonsterASP.json | gh secret set APPSETTINGS_PRODUCTION
 ```
 
-The job only swaps the image. App settings stay with `azure-appsettings.ps1` (above), so secrets never pass through GitHub. Until `AZURE_CLIENT_ID` is set, the job is skipped.
+The next deploy picks up the change. The first run creates the `production` environment; under **Settings** → *Environments* you can add required reviewers there, if a push to `main` shouldn't go live without approval.
 
-One-time setup, in PowerShell (`az login` first). GitHub signs in to Azure with OIDC, so there's no password or secret to rotate:
+### When the site doesn't start
 
-```powershell
-$rg = 'rg-sixthsense'; $app = 'sixthsense-5821'; $repo = 'nor0x/6thsense'
-
-# An Entra app that may only change this one App Service
-$appId = az ad app create --display-name sixthsense-deploy --query appId -o tsv
-az ad sp create --id $appId
-az role assignment create --assignee $appId --role 'Website Contributor' --scope (az webapp show -g $rg -n $app --query id -o tsv)
-
-# Trust GitHub Actions runs of this repo's "production" environment. The repo uses immutable subject claims
-# (repo:nor0x@<owner-id>/6thsense@<repo-id>:...), so ask GitHub for the prefix instead of writing "repo:nor0x/6thsense".
-$prefix = gh api "repos/$repo/actions/oidc/customization/sub" --jq .sub_claim_prefix
-@{ name = 'github-production'; issuer = 'https://token.actions.githubusercontent.com'
-   subject = "${prefix}:environment:production"; audiences = @('api://AzureADTokenExchange') } |
-  ConvertTo-Json | Set-Content fic.json
-az ad app federated-credential create --id $appId --parameters '@fic.json'; Remove-Item fic.json
-
-# Repository variables the job reads (IDs, not secrets)
-gh variable set AZURE_CLIENT_ID --repo $repo --body $appId
-gh variable set AZURE_TENANT_ID --repo $repo --body (az account show --query tenantId -o tsv)
-gh variable set AZURE_SUBSCRIPTION_ID --repo $repo --body (az account show --query id -o tsv)
-gh variable set AZURE_WEBAPP_NAME --repo $repo --body $app
-```
-
-Without `gh`, set the four variables under GitHub → **Settings** → *Secrets and variables* → **Actions** → *Variables*. The first run creates the `production` environment. Under **Settings** → *Environments* you can add required reviewers there, if a push to `main` shouldn't go live without approval.
-
-If the App Service ran a code deploy before (runtime stack `DOTNETCORE`), clear its startup command before the first container deploy: `az resource update --ids (az webapp show -g $rg -n $app --query id -o tsv)/config/web --set properties.appCommandLine=""`. App Service appends the startup command to the image's `ENTRYPOINT`, so a leftover `dotnet sixthsense.dll host` makes the container exit on startup.
-
-The deploy job waits until `/healthz` returns this commit in its `X-Revision` header, so it doesn't pass on the old container while the new one is still starting. Images built before this header existed don't send it. Re-running `deploy` for one of those still swaps the image, but the job then fails its health check.
-
-The App Service pulls the image itself. If the GitHub package is private, give it a token with `read:packages`: `az webapp config container set -g $rg -n $app --container-registry-url https://ghcr.io --container-registry-user <github-user> --container-registry-password <token>`. Or make the package public under GitHub → **Packages** → *6thsense* → *Package settings*.
+IIS shows a generic *500.30* page. Set `stdoutLogEnabled="true"` in `/wwwroot/web.config` over SFTP (saving it restarts the app), reload the site and read `/wwwroot/logs/stdout_*.log`. Turn it off again afterwards; the next deploy resets it anyway.

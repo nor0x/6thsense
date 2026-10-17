@@ -1,0 +1,166 @@
+name: deploy
+
+# Publishes the hosted server (`sixthsense host`) to MonsterASP.net (IIS) over SFTP.
+# Setup (secrets, data folder, logs): docs/configuration.md#deploying-to-monsterasp.
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - '!src/desktop/**'
+      - tests/**
+      - .github/workflows/deploy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Queued, never cancelled: a deploy stopped halfway leaves the site offline.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to MonsterASP
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.settings.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # The Release build compiles and embeds the Svelte app (see src/api/SixthSense.csproj).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/app/sixthsense/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Test
+        run: |
+          for p in tests/*/*.csproj; do
+            dotnet test "$p" -c Release -p:SkipSpa=true
+          done
+
+      # Framework-dependent and portable: IIS starts it with the server's .NET runtime (the csproj defaults to a single-file exe).
+      - name: Publish
+        run: |
+          dotnet publish src/api/SixthSense.csproj -c Release \
+            -p:SelfContained=false -p:PublishSingleFile=false -o release_folder
+          rm -f release_folder/*.pdb
+
+      # The site runs in the Production environment, so this file is loaded on top of appsettings.json.
+      # APPSETTINGS_PRODUCTION holds the whole JSON (PublicUrl, AllowedHosts, keys); it overrides the defaults below.
+      # Data lives next to wwwroot (the working directory under IIS), so deploys never touch it.
+      - name: Write production settings
+        id: settings
+        env:
+          APPSETTINGS: ${{ secrets.APPSETTINGS_PRODUCTION }}
+          REVISION: ${{ github.sha }}
+        run: |
+          if [ -z "$APPSETTINGS" ]; then
+            echo "::error::The APPSETTINGS_PRODUCTION secret must be set (see docs/configuration.md#deploying-to-monsterasp)."
+            exit 1
+          fi
+          if ! url=$(printf '%s' "$APPSETTINGS" | jq -er '.Hosted.PublicUrl | select(type == "string" and . != "")' 2>/dev/null); then
+            echo "::error::APPSETTINGS_PRODUCTION must be valid JSON with Hosted.PublicUrl set."
+            exit 1
+          fi
+          printf '%s' "$APPSETTINGS" | jq --arg rev "$REVISION" '
+            {
+              Storage: {Root: "../data/users"},
+              Hosted: {UsersFile: "../data/users.db", KeysDir: "../data/keys", TrustProxy: false}
+            } * . * {Revision: $rev}' > release_folder/appsettings.Production.json
+          echo "url=${url%/}" >> "$GITHUB_OUTPUT"
+
+      # Replaces the generated web.config: without the `host` argument the binary starts the local single-user app.
+      # To see startup errors, set stdoutLogEnabled="true" in /wwwroot/web.config and read /wwwroot/logs/.
+      - name: Write web.config
+        run: |
+          cat > release_folder/web.config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <location path="." inheritInChildApplications="false">
+              <system.webServer>
+                <handlers>
+                  <add name="aspNetCore" path="*" verb="*" modules="AspNetCoreModuleV2" resourceType="Unspecified" />
+                </handlers>
+                <aspNetCore processPath="dotnet" arguments=".\sixthsense.dll host" stdoutLogEnabled="false" stdoutLogFile=".\logs\stdout" hostingModel="inprocess" />
+              </system.webServer>
+            </location>
+          </configuration>
+          EOF
+
+      - name: Install SFTP client
+        run: sudo apt-get update && sudo apt-get install --yes lftp
+
+      - name: Take application offline
+        env:
+          MONSTERASP_HOST: ${{ secrets.MONSTERASP_HOST }}
+          MONSTERASP_USERNAME: ${{ secrets.MONSTERASP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
+        run: |
+          printf '%s\n' '<!doctype html><title>Deploying</title><h1>Deploying an update</h1>' > app_offline.htm
+          lftp --norc -c "
+            set cmd:fail-exit true
+            set sftp:auto-confirm true
+            open --user \"$MONSTERASP_USERNAME\" --env-password --port 22 \"sftp://$MONSTERASP_HOST\"
+            put app_offline.htm -o /wwwroot/app_offline.htm
+            bye
+          "
+
+      - name: Wait for IIS to release deployment files
+        run: sleep 15
+
+      # No --delete: files that are no longer published stay behind, but nothing outside the release is ever removed.
+      - name: Upload release
+        env:
+          MONSTERASP_HOST: ${{ secrets.MONSTERASP_HOST }}
+          MONSTERASP_USERNAME: ${{ secrets.MONSTERASP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
+        run: |
+          lftp --norc -c "
+            set cmd:fail-exit true
+            set sftp:auto-confirm true
+            open --user \"$MONSTERASP_USERNAME\" --env-password --port 22 \"sftp://$MONSTERASP_HOST\"
+            mirror --reverse --no-perms --overwrite --transfer-all --verbose=1 release_folder /wwwroot
+            bye
+          "
+
+      - name: Bring application online
+        if: always()
+        env:
+          MONSTERASP_HOST: ${{ secrets.MONSTERASP_HOST }}
+          MONSTERASP_USERNAME: ${{ secrets.MONSTERASP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
+        run: |
+          lftp --norc -c "
+            set cmd:fail-exit true
+            set sftp:auto-confirm true
+            open --user \"$MONSTERASP_USERNAME\" --env-password --port 22 \"sftp://$MONSTERASP_HOST\"
+            rm -f /wwwroot/app_offline.htm
+            bye
+          "
+
+      # /healthz returns the commit in X-Revision (Revision in appsettings.Production.json), so this proves the new build is live.
+      - name: Wait for /healthz
+        env:
+          URL: ${{ steps.settings.outputs.url }}
+          REVISION: ${{ github.sha }}
+        run: |
+          for i in $(seq 1 30); do
+            live=$(curl -fsS --max-time 10 -o /dev/null -D - "$URL/healthz" 2>/dev/null | tr -d '\r' | awk -F': ' 'tolower($1)=="x-revision"{print $2}') || true
+            if [ "$live" = "$REVISION" ]; then echo "Healthy on $REVISION after $i attempt(s)."; exit 0; fi
+            echo "Attempt $i: live revision '${live:-none}'"
+            sleep 10
+          done
+          echo "::error::$URL/healthz did not report $REVISION within 5 minutes. Enable stdoutLogEnabled in /wwwroot/web.config and check /wwwroot/logs."
+          exit 1

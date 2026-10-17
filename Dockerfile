@@ -23,7 +23,7 @@ RUN dotnet publish src/api/SixthSense.csproj -c Release -a $TARGETARCH --no-rest
     -p:SelfContained=false -p:PublishSingleFile=false -p:SkipSpa=true -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
-# The commit this image was built from; /healthz returns it as X-Revision. CI passes it, local builds leave it empty.
+# The commit this image was built from; /healthz returns it as X-Revision. Empty unless passed with --build-arg.
 ARG SOURCE_REVISION=
 WORKDIR /app
 COPY --from=build /app .
