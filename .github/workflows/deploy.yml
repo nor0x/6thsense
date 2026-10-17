@@ -99,23 +99,33 @@ jobs:
           </configuration>
           EOF
 
+      # `sftp '<lftp commands>'` runs commands on the MonsterASP server. Line breaks are stripped from the secrets:
+      # a value set through a PowerShell pipe ends in a newline, which would split the lftp script.
       - name: Install SFTP client
-        run: sudo apt-get update && sudo apt-get install --yes lftp
+        run: |
+          sudo apt-get update && sudo apt-get install --yes lftp
+          cat > "$RUNNER_TEMP/sftp" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          host=${MONSTERASP_HOST//[$'\r\n']/}
+          user=${MONSTERASP_USERNAME//[$'\r\n']/}
+          export LFTP_PASSWORD=${MONSTERASP_PASSWORD//[$'\r\n']/}
+          lftp --norc -c "set cmd:fail-exit true; set sftp:auto-confirm true
+          open --user \"$user\" --env-password --port 22 \"sftp://$host\"
+          $1
+          bye"
+          EOF
+          chmod +x "$RUNNER_TEMP/sftp"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
       - name: Take application offline
         env:
           MONSTERASP_HOST: ${{ secrets.MONSTERASP_HOST }}
           MONSTERASP_USERNAME: ${{ secrets.MONSTERASP_USERNAME }}
-          LFTP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
+          MONSTERASP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
         run: |
           printf '%s\n' '<!doctype html><title>Deploying</title><h1>Deploying an update</h1>' > app_offline.htm
-          lftp --norc -c "
-            set cmd:fail-exit true
-            set sftp:auto-confirm true
-            open --user \"$MONSTERASP_USERNAME\" --env-password --port 22 \"sftp://$MONSTERASP_HOST\"
-            put app_offline.htm -o /wwwroot/app_offline.htm
-            bye
-          "
+          sftp 'put app_offline.htm -o /wwwroot/app_offline.htm'
 
       - name: Wait for IIS to release deployment files
         run: sleep 15
@@ -125,30 +135,16 @@ jobs:
         env:
           MONSTERASP_HOST: ${{ secrets.MONSTERASP_HOST }}
           MONSTERASP_USERNAME: ${{ secrets.MONSTERASP_USERNAME }}
-          LFTP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
-        run: |
-          lftp --norc -c "
-            set cmd:fail-exit true
-            set sftp:auto-confirm true
-            open --user \"$MONSTERASP_USERNAME\" --env-password --port 22 \"sftp://$MONSTERASP_HOST\"
-            mirror --reverse --no-perms --overwrite --transfer-all --verbose=1 release_folder /wwwroot
-            bye
-          "
+          MONSTERASP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
+        run: sftp 'mirror --reverse --no-perms --overwrite --transfer-all --verbose=1 release_folder /wwwroot'
 
       - name: Bring application online
         if: always()
         env:
           MONSTERASP_HOST: ${{ secrets.MONSTERASP_HOST }}
           MONSTERASP_USERNAME: ${{ secrets.MONSTERASP_USERNAME }}
-          LFTP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
-        run: |
-          lftp --norc -c "
-            set cmd:fail-exit true
-            set sftp:auto-confirm true
-            open --user \"$MONSTERASP_USERNAME\" --env-password --port 22 \"sftp://$MONSTERASP_HOST\"
-            rm -f /wwwroot/app_offline.htm
-            bye
-          "
+          MONSTERASP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
+        run: sftp 'rm -f /wwwroot/app_offline.htm'
 
       # /healthz returns the commit in X-Revision (Revision in appsettings.Production.json), so this proves the new build is live.
       - name: Wait for /healthz
