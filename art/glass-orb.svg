@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <radialGradient id="orb-body" cx=".42" cy=".36" r=".72">
+      <stop offset="0" style="stop-color: var(--accent-hi, #8ec2f4); stop-opacity: .82" />
+      <stop offset=".5" style="stop-color: var(--accent, #2c6be0); stop-opacity: .86" />
+      <stop offset="1" style="stop-color: var(--accent-lo, #1c46b4); stop-opacity: .96" />
+    </radialGradient>
+    <radialGradient id="orb-rim" cx=".5" cy=".5" r=".5">
+      <stop offset=".72" style="stop-color: var(--accent-lo, #1c46b4); stop-opacity: 0" />
+      <stop offset="1" style="stop-color: var(--accent-lo, #1c46b4); stop-opacity: .55" />
+    </radialGradient>
+    <radialGradient id="orb-caustic" cx=".5" cy=".5" r=".5">
+      <stop offset="0" style="stop-color: var(--accent-hi, #8ec2f4); stop-opacity: .95" />
+      <stop offset=".45" style="stop-color: var(--accent-hi, #8ec2f4); stop-opacity: .45" />
+      <stop offset="1" style="stop-color: var(--accent-hi, #8ec2f4); stop-opacity: 0" />
+    </radialGradient>
+    <radialGradient id="orb-spec" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff" stop-opacity=".95" />
+      <stop offset=".55" stop-color="#fff" stop-opacity=".35" />
+      <stop offset="1" stop-color="#fff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="orb-edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".7" />
+      <stop offset=".45" stop-color="#fff" stop-opacity="0" />
+      <stop offset=".85" stop-color="#fff" stop-opacity="0" />
+      <stop offset="1" stop-color="#fff" stop-opacity=".25" />
+    </linearGradient>
+    <filter id="orb-blur-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" /></filter>
+    <filter id="orb-blur-shadow" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="1.6" /></filter>
+    <filter id="orb-blur-soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.2" /></filter>
+    <clipPath id="orb-clip"><circle cx="32" cy="30" r="22" /></clipPath>
+  </defs>
+
+  <!-- coloured glow and contact shadow -->
+  <circle cx="32" cy="33" r="21" style="fill: var(--accent, #2c6be0)" opacity=".38" filter="url(#orb-blur-glow)" />
+  <ellipse cx="32" cy="54.5" rx="13" ry="2.6" fill="#000" opacity=".22" filter="url(#orb-blur-shadow)" />
+
+  <!-- glass body -->
+  <circle cx="32" cy="30" r="22" fill="url(#orb-body)" />
+  <circle cx="32" cy="30" r="22" fill="url(#orb-rim)" />
+
+  <g clip-path="url(#orb-clip)">
+    <!-- light refracted through the glass, caught at the bottom -->
+    <ellipse cx="33" cy="46" rx="15" ry="8.5" fill="url(#orb-caustic)" filter="url(#orb-blur-soft)" />
+    <!-- specular highlight: a soft window reflection and a sharp point -->
+    <ellipse cx="24.5" cy="19.5" rx="9" ry="5.6" transform="rotate(-32 24.5 19.5)" fill="url(#orb-spec)" />
+    <circle cx="22.5" cy="17.5" r="2" fill="#fff" opacity=".9" />
+  </g>
+
+  <!-- thin rim light, bright at the top -->
+  <circle cx="32" cy="30" r="21.6" fill="none" stroke="url(#orb-edge)" stroke-width=".8" />
+</svg>
