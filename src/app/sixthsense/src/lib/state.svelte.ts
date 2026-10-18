@@ -2,6 +2,7 @@ import { api, ApiError, auth, importFiles, type Guid, type Me, type NoteSummary,
 
 export type Theme = 'system' | 'light' | 'dark'
 const THEME_KEY = 'sixthsense.theme'
+const WELCOME_KEY = 'sixthsense.welcomeSeen'
 
 /** 'activity' (what agents did) and 'dev' (raw database contents) are reached from the sidebar footer, not the main views list. */
 export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'activity' | 'dev'
@@ -27,6 +28,8 @@ class AppState {
   toast = $state<string | null>(null)
   /** True while dropped files are being uploaded and converted. */
   importing = $state(false)
+  /** The welcome / about tour; shown once on first use, reopened from the sidebar or Account. */
+  welcomeOpen = $state(false)
   /** Notes referenced by the latest answer; every view highlights them. */
   highlightedNoteIds = $state<Set<string>>(new Set())
   theme = $state<Theme>(readTheme())
@@ -49,6 +52,7 @@ class AppState {
     try {
       this.me = await api.me()
       this.needsLogin = false
+      if (!welcomeSeen()) this.welcomeOpen = true
       await this.refresh()
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) this.needsLogin = true
@@ -160,6 +164,16 @@ class AppState {
     this.setTheme(this.theme === 'system' ? 'light' : this.theme === 'light' ? 'dark' : 'system')
   }
 
+  openWelcome() {
+    this.navOpen = false
+    this.welcomeOpen = true
+  }
+
+  closeWelcome() {
+    this.welcomeOpen = false
+    try { localStorage.setItem(WELCOME_KEY, '1') } catch { /* ignore */ }
+  }
+
   notify(message: string) {
     this.toast = message
     setTimeout(() => { if (this.toast === message) this.toast = null }, 4000)
@@ -200,6 +214,10 @@ function readTheme(): Theme {
     const t = localStorage.getItem(THEME_KEY)
     return t === 'light' || t === 'dark' ? t : 'system'
   } catch { return 'system' }
+}
+
+function welcomeSeen() {
+  try { return !!localStorage.getItem(WELCOME_KEY) } catch { return true }
 }
 
 function applyTheme(theme: Theme) {

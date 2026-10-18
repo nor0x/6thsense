@@ -7,6 +7,7 @@
   import AskDrawer from './lib/components/AskDrawer.svelte'
   import Login from './lib/components/Login.svelte'
   import DesktopLink from './lib/components/DesktopLink.svelte'
+  import WelcomeDialog from './lib/components/WelcomeDialog.svelte'
   import FolderView from './lib/views/FolderView.svelte'
   import TopicView from './lib/views/TopicView.svelte'
   import GraphView from './lib/views/GraphView.svelte'
@@ -121,6 +122,7 @@
     {/if}
   </div>
   <CommandPalette />
+  {#if app.welcomeOpen}<WelcomeDialog />{/if}
 {/if}
 
 {#if dropping}

@@ -82,6 +82,7 @@
       {#if app.me?.mode === 'hosted'}
         <button class="ghost small" onclick={() => { app.navOpen = false; accountOpen = true }} title="Your account, API keys and MCP setup">Account</button>
       {/if}
+      <button class="ghost small" onclick={() => app.openWelcome()} title="What SixthSense is for, and a quick tour">About</button>
     </div>
   </div>
 </nav>
