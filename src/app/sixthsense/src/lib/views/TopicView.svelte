@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { hierarchy, pack, type HierarchyCircularNode } from 'd3-hierarchy'
   import { api, type TopicTreeNode } from '../api'
-  import { app, topicColor } from '../state.svelte'
+  import { app, topicHue } from '../state.svelte'
 
   interface Datum { key: string; name: string; summary: string; topicId: string | null; noteId: string | null; locked: boolean; children?: Datum[]; value?: number }
   type PNode = HierarchyCircularNode<Datum>
@@ -79,11 +79,37 @@
     frame = requestAnimationFrame(step)
   }
 
-  function color(n: PNode) {
+  // ---- glass orbs: the app's coloured glass (sheen top left, light caught at the rim, a translucent body), in each topic's hue
+
+  /** Every circle takes the hue of its top-level topic; notes outside any topic are grey. */
+  function hueOf(n: PNode): number | null {
     let topic: PNode | null = n
     while (topic && topic.depth > 1) topic = topic.parent
-    return topic && topic.depth === 1 ? topicColor(topic.data.topicId ?? topic.data.key) : 'var(--muted)'
+    return topic && topic.depth === 1 ? topicHue(topic.data.topicId ?? topic.data.key) : null
   }
+
+  const uid = $props.id()
+  const gradientId = (kind: 'bubble' | 'bead', hue: number | null) => `${uid}-${kind}-${hue ?? 'none'}`
+  const hues = $derived([...new Set(nodes.filter(n => n.depth > 0).map(hueOf))])
+  const dark = $derived(app.resolvedTheme === 'dark')
+  const hsl = (hue: number | null, s: number, l: number, a = 1) => `hsl(${hue ?? 0} ${hue === null ? 0 : s}% ${l}% / ${a})`
+
+  /** [offset, colour] stops, from the highlight (the focal point, top left) out to the rim. */
+  function stops(kind: 'bubble' | 'bead', h: number | null): [number, string][] {
+    // Highlights are tints of the hue, never translucent white: that turns grey on a dark background.
+    if (kind === 'bubble') return dark
+      ? [[0, hsl(h, 70, 78, .3)], [.16, hsl(h, 60, 64, .13)], [.62, hsl(h, 58, 50, .08)], [.9, hsl(h, 60, 56, .2)], [1, hsl(h, 66, 64, .5)]]
+      : [[0, hsl(h, 80, 98, .8)], [.16, hsl(h, 70, 88, .24)], [.62, hsl(h, 60, 62, .1)], [.9, hsl(h, 60, 56, .2)], [1, hsl(h, 62, 48, .42)]]
+    return dark
+      ? [[0, hsl(h, 80, 94)], [.1, hsl(h, 72, 80)], [.36, hsl(h, 62, 62)], [.82, hsl(h, 56, 46)], [1, hsl(h, 60, 34)]]
+      : [[0, hsl(h, 80, 98)], [.1, hsl(h, 78, 88)], [.36, hsl(h, 70, 74)], [.82, hsl(h, 58, 54)], [1, hsl(h, 62, 42)]]
+  }
+
+  const rim = (n: PNode) => (dark ? hsl(hueOf(n), 66, 70, .55) : hsl(hueOf(n), 60, 48, .45))
+  const selected = (n: PNode) => !!n.data.noteId && n.data.noteId === app.selectedNoteId
+  const highlighted = (n: PNode) => !!n.data.noteId && app.highlightedNoteIds.has(n.data.noteId)
+  /** Outline width in screen pixels, whatever the zoom. */
+  const outline = (n: PNode) => (selected(n) ? 2.5 : highlighted(n) ? 1.5 : 1) / px
 
   function onClick(n: PNode) {
     if (n.data.noteId) app.openNote(n.data.noteId)
@@ -109,6 +135,26 @@
   const px = $derived(Math.min(stageW, stageH) / view[2] || 1)
 
   const fontPx = (n: PNode) => (n.data.noteId ? NOTE_PX : TOPIC_PX)
+  const fontWeight = (n: PNode) => (n.data.noteId ? 500 : 620)
+
+  let measure: CanvasRenderingContext2D | null = null
+  let fontFamily = ''
+  /** Rendered text width in screen pixels, to size the label pills. */
+  function textWidth(text: string, n: PNode) {
+    measure ??= document.createElement('canvas').getContext('2d')
+    if (!measure) return text.length * fontPx(n) * 0.56
+    fontFamily ||= getComputedStyle(document.body).fontFamily
+    measure.font = `${fontWeight(n)} ${fontPx(n)}px ${fontFamily}`
+    return measure.measureText(text).width
+  }
+
+  /** The frosted pill behind a label, in SVG units. */
+  function pill(n: PNode, lines: string[]) {
+    const fs = fontPx(n)
+    const w = (Math.max(...lines.map(l => textWidth(l, n))) + fs * 1.4) / px
+    const h = (lines.length * 1.2 + 0.75) * fs / px
+    return { x: n.x - w / 2, y: n.y - h / 2, w, h, rx: Math.min(h / 2, (fs * 1.05) / px) }
+  }
 
   /** The name wrapped onto at most two lines that fit inside the circle, or none if it's too small to label. */
   function labelLines(n: PNode): string[] {
@@ -249,16 +295,27 @@
         onpointercancel={onPointerUp}
         onclickcapture={onClickCapture}
       >
+        <defs>
+          {#each hues as h (h)}
+            {#each ['bubble', 'bead'] as const as kind (kind)}
+              <radialGradient id={gradientId(kind, h)} cx="50%" cy="50%" r="50%" fx={kind === 'bead' ? '34%' : '32%'} fy={kind === 'bead' ? '28%' : '24%'}>
+                {#each stops(kind, h) as [offset, color] (offset)}<stop {offset} stop-color={color} />{/each}
+              </radialGradient>
+            {/each}
+          {/each}
+        </defs>
         {#each nodes as n (n.data.key)}
           {#if n.depth > 0}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <circle
               cx={n.x} cy={n.y} r={n.r}
+              fill="url(#{gradientId(n.data.noteId ? 'bead' : 'bubble', hueOf(n))})"
               class:leaf={!!n.data.noteId}
-              class:selected={n.data.noteId === app.selectedNoteId}
-              class:highlight={!!n.data.noteId && app.highlightedNoteIds.has(n.data.noteId)}
-              style:--c={color(n)}
-              style:stroke-width={1.2 / k}
+              class:selected={selected(n)}
+              class:highlight={highlighted(n)}
+              style:--rim={rim(n)}
+              style:stroke-width={outline(n)}
+              style:--glow="{4 / px}px"
               onclick={e => { e.stopPropagation(); onClick(n) }}
               onmouseenter={() => (hovered = n)}
               onmouseleave={() => (hovered = null)}
@@ -268,11 +325,15 @@
         {#each nodes as n (n.data.key)}
           {@const lines = n.depth > 0 ? labelLines(n) : []}
           {#if lines.length}
-            <text x={n.x} y={n.y} font-size={fontPx(n) / px} class:topic={!n.data.noteId}>
-              {#each lines as line, i}
-                <tspan x={n.x} dy={i === 0 ? `${-(lines.length - 1) * 0.6}em` : '1.2em'}>{line}</tspan>
-              {/each}
-            </text>
+            {@const p = pill(n, lines)}
+            <g class="label" class:topic={!n.data.noteId}>
+              <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={p.rx} style:stroke-width={1 / px} />
+              <text x={n.x} y={n.y} font-size={fontPx(n) / px} font-weight={fontWeight(n)}>
+                {#each lines as line, i}
+                  <tspan x={n.x} dy={i === 0 ? `${-(lines.length - 1) * 0.6}em` : '1.2em'}>{line}</tspan>
+                {/each}
+              </text>
+            </g>
           {/if}
         {/each}
       </svg>
@@ -306,14 +367,20 @@
   .stage { flex: 1; position: relative; min-height: 0; }
   svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; cursor: grab; }
   svg.dragging, svg.dragging circle { cursor: grabbing; }
-  circle { fill: var(--c); fill-opacity: .12; stroke: var(--c); stroke-opacity: .7; cursor: pointer; transition: fill-opacity .15s; }
-  circle:hover { fill-opacity: .22; }
-  circle.leaf { fill-opacity: .45; stroke: none; }
-  circle.leaf:hover, circle.selected { fill-opacity: .9; }
-  circle.selected { stroke: var(--text); stroke-opacity: 1; }
-  circle.leaf.highlight { fill-opacity: .95; stroke: var(--text); stroke-opacity: 1; stroke-width: 3px !important; }
-  text { text-anchor: middle; dominant-baseline: middle; pointer-events: none; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: .2em; stroke-linejoin: round; }
-  text.topic { font-weight: 650; }
+  /* Topics are glass bubbles, notes glass beads inside them (fills: the gradients in <defs>). */
+  circle { stroke: var(--rim); fill-opacity: .9; cursor: pointer; transition: fill-opacity .15s, stroke .15s; }
+  circle:hover { fill-opacity: 1; }
+  circle.leaf { stroke: none; fill-opacity: .62; }
+  circle.leaf:hover { fill-opacity: 1; }
+  /* Cited by the latest answer: a plain ring. The open note: the app's blue glass, glowing. */
+  circle.leaf.highlight { fill-opacity: 1; stroke: var(--text); }
+  circle.leaf.selected { fill-opacity: 1; stroke: var(--accent); filter: drop-shadow(0 0 var(--glow) var(--accent-glow)); }
+  /* Labels sit on frosted pills, like the app's buttons, so they read on any hue. */
+  .label { pointer-events: none; }
+  .label rect { fill: var(--panel); fill-opacity: .82; stroke: var(--border); }
+  .label.topic rect { fill-opacity: .9; }
+  text { text-anchor: middle; dominant-baseline: middle; fill: var(--text); }
+  .label:not(.topic) text { fill-opacity: .85; }
   .info { position: absolute; left: 16px; bottom: 16px; max-width: 360px; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 12px 16px; box-shadow: var(--shadow-md); font-size: 13px; }
   .info p { margin: 6px 0 0; color: var(--muted); }
 

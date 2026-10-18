@@ -234,7 +234,8 @@ const TOPIC_HUES = [4, 24, 42, 88, 148, 172, 196, 216, 238, 266, 292, 328]
 const TOPIC_S = 58
 const TOPIC_L = 56
 
-function topicHue(id: string) {
+/** The topic's hue (0–360), for renderers that build their own shades of it (the glass orbs in Topics). */
+export function topicHue(id: string) {
   let h = 0
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
   return TOPIC_HUES[h % TOPIC_HUES.length]
