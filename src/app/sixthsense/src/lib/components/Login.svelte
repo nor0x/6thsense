@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from './Logo.svelte'
   import { ApiError, auth } from '../api'
   import { app } from '../state.svelte'
 
@@ -52,7 +53,7 @@
 
 <div class="login">
   <div class="card">
-    <img src="/favicon.svg" alt="" width="40" height="40" />
+    <Logo size={72} />
     <h1>SixthSense</h1>
     <p class="muted">Your knowledge. Any model.</p>
 
@@ -77,7 +78,7 @@
 <style>
   .login { height: 100%; display: grid; place-items: center; padding: 16px; }
   .card, form { display: flex; flex-direction: column; gap: 10px; width: min(360px, 100%); text-align: center; align-items: stretch; }
-  img { align-self: center; }
+  .card > :global(.logo) { align-self: center; }
   h1 { margin: 4px 0 0; }
   p { margin: 0 0 8px; }
   .sent { margin-top: 8px; }
