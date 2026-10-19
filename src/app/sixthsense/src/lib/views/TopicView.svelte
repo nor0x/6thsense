@@ -3,6 +3,9 @@
   import { hierarchy, pack, type HierarchyCircularNode } from 'd3-hierarchy'
   import { api, type TopicTreeNode } from '../api'
   import { app, topicHue } from '../state.svelte'
+  import { glassId, glassRim } from '../glass'
+  import { Camera } from '../camera.svelte'
+  import GlassDefs from '../components/GlassDefs.svelte'
 
   interface Datum { key: string; name: string; summary: string; topicId: string | null; noteId: string | null; locked: boolean; children?: Datum[]; value?: number }
   type PNode = HierarchyCircularNode<Datum>
@@ -14,14 +17,9 @@
   const MAX_VIEW = SIZE * 4
   let data = $state<TopicTreeNode | null>(null)
   let focusKey = $state<string>('root')
-  let view = $state<[number, number, number]>([SIZE / 2, SIZE / 2, SIZE])
   let hovered = $state<PNode | null>(null)
-  let frame = 0
-  let svg: SVGSVGElement | undefined = $state()
-  let dragged = false
-  let panning = $state(false)
-  const pointers = new Map<number, { x: number; y: number }>()
-  let gesture: { x: number; y: number; dist: number; moved: number } | null = null
+  const camera = new Camera({ min: MIN_VIEW, max: MAX_VIEW }, () => syncFocus())
+  camera.view = [SIZE / 2, SIZE / 2, SIZE]
 
   $effect(() => {
     void app.revision
@@ -54,7 +52,7 @@
   const nodes = $derived(root ? root.descendants() : [])
   const focus = $derived(nodes.find(n => n.data.key === focusKey) ?? root)
   const breadcrumb = $derived(focus ? focus.ancestors().reverse() : [])
-  const k = $derived(SIZE / view[2])
+  const k = $derived(SIZE / camera.view[2])
 
   // When data (re)loads, snap the camera to the focused node (or the root if it disappeared).
   $effect(() => {
@@ -65,18 +63,7 @@
 
   function zoomTo(node: PNode, animate = true) {
     focusKey = node.data.key
-    const target: [number, number, number] = [node.x, node.y, node.r * 2.1]
-    cancelAnimationFrame(frame)
-    if (!animate) { view = target; return }
-    const start = [...view] as [number, number, number]
-    const t0 = performance.now()
-    const step = (now: number) => {
-      const t = Math.min(1, (now - t0) / 450)
-      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-      view = [0, 1, 2].map(i => start[i] + (target[i] - start[i]) * e) as [number, number, number]
-      if (t < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
+    camera.moveTo([node.x, node.y, node.r * 2.1], animate)
   }
 
   // ---- glass orbs: the app's coloured glass (sheen top left, light caught at the rim, a translucent body), in each topic's hue
@@ -89,23 +76,10 @@
   }
 
   const uid = $props.id()
-  const gradientId = (kind: 'bubble' | 'bead', hue: number | null) => `${uid}-${kind}-${hue ?? 'none'}`
   const hues = $derived([...new Set(nodes.filter(n => n.depth > 0).map(hueOf))])
   const dark = $derived(app.resolvedTheme === 'dark')
-  const hsl = (hue: number | null, s: number, l: number, a = 1) => `hsl(${hue ?? 0} ${hue === null ? 0 : s}% ${l}% / ${a})`
 
-  /** [offset, colour] stops, from the highlight (the focal point, top left) out to the rim. */
-  function stops(kind: 'bubble' | 'bead', h: number | null): [number, string][] {
-    // Highlights are tints of the hue, never translucent white: that turns grey on a dark background.
-    if (kind === 'bubble') return dark
-      ? [[0, hsl(h, 70, 78, .3)], [.16, hsl(h, 60, 64, .13)], [.62, hsl(h, 58, 50, .08)], [.9, hsl(h, 60, 56, .2)], [1, hsl(h, 66, 64, .5)]]
-      : [[0, hsl(h, 80, 98, .8)], [.16, hsl(h, 70, 88, .24)], [.62, hsl(h, 60, 62, .1)], [.9, hsl(h, 60, 56, .2)], [1, hsl(h, 62, 48, .42)]]
-    return dark
-      ? [[0, hsl(h, 80, 94)], [.1, hsl(h, 72, 80)], [.36, hsl(h, 62, 62)], [.82, hsl(h, 56, 46)], [1, hsl(h, 60, 34)]]
-      : [[0, hsl(h, 80, 98)], [.1, hsl(h, 78, 88)], [.36, hsl(h, 70, 74)], [.82, hsl(h, 58, 54)], [1, hsl(h, 62, 42)]]
-  }
-
-  const rim = (n: PNode) => (dark ? hsl(hueOf(n), 66, 70, .55) : hsl(hueOf(n), 60, 48, .45))
+  const rim = (n: PNode) => glassRim(hueOf(n), dark)
   const selected = (n: PNode) => !!n.data.noteId && n.data.noteId === app.selectedNoteId
   const highlighted = (n: PNode) => !!n.data.noteId && app.highlightedNoteIds.has(n.data.noteId)
   /** Outline width in screen pixels, whatever the zoom. */
@@ -132,7 +106,7 @@
   let stageW = $state(0)
   let stageH = $state(0)
   /** Screen pixels per SVG unit (the viewBox is fitted with "meet"). */
-  const px = $derived(Math.min(stageW, stageH) / view[2] || 1)
+  const px = $derived(Math.min(stageW, stageH) / camera.view[2] || 1)
 
   const fontPx = (n: PNode) => (n.data.noteId ? NOTE_PX : TOPIC_PX)
   const fontWeight = (n: PNode) => (n.data.noteId ? 500 : 620)
@@ -171,87 +145,13 @@
     return rest && n.r * px > fs * 2.2 ? [first, cut(rest)] : [rest ? cut(n.data.name) : first]
   }
 
-  // ---- free pan / zoom (wheel, drag, pinch) ----
-
-  /** Client pixel → SVG units, honouring preserveAspectRatio="xMidYMid meet". */
-  function toSvg(clientX: number, clientY: number) {
-    const rect = svg!.getBoundingClientRect()
-    const scale = Math.min(rect.width, rect.height) / view[2]
-    return { x: view[0] + (clientX - rect.left - rect.width / 2) / scale, y: view[1] + (clientY - rect.top - rect.height / 2) / scale, scale }
-  }
-
-  /** Zoom by factor around a client point (the point stays under the cursor / fingers). */
-  function zoomAt(clientX: number, clientY: number, factor: number) {
-    const p = toSvg(clientX, clientY)
-    const size = Math.min(MAX_VIEW, Math.max(MIN_VIEW, view[2] / factor))
-    const f = size / view[2]
-    view = [p.x + (view[0] - p.x) * f, p.y + (view[1] - p.y) * f, size]
-  }
-
-  function panBy(dx: number, dy: number) {
-    const { scale } = toSvg(0, 0)
-    view = [view[0] - dx / scale, view[1] - dy / scale, view[2]]
-  }
-
   /** After free navigation, the breadcrumb follows the deepest opened topic under the view centre. */
   function syncFocus() {
     let best = root
     for (const n of nodes) {
-      if (n.depth > (best?.depth ?? 0) && isOpen(n) && Math.hypot(n.x - view[0], n.y - view[1]) < n.r) best = n
+      if (n.depth > (best?.depth ?? 0) && isOpen(n) && Math.hypot(n.x - camera.view[0], n.y - camera.view[1]) < n.r) best = n
     }
     if (best && best.data.key !== focusKey) focusKey = best.data.key
-  }
-
-  function onWheel(e: WheelEvent) {
-    e.preventDefault()
-    cancelAnimationFrame(frame)
-    // Trackpad pinch arrives as ctrl+wheel; plain two-finger scroll pans.
-    if (e.ctrlKey || e.deltaMode !== 0 || Math.abs(e.deltaX) < 1 && Math.abs(e.deltaY) >= 50) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)))
-    else panBy(-e.deltaX, -e.deltaY)
-    syncFocus()
-  }
-
-  function gestureState() {
-    const ps = [...pointers.values()]
-    const x = ps.reduce((s, p) => s + p.x, 0) / ps.length
-    const y = ps.reduce((s, p) => s + p.y, 0) / ps.length
-    const dist = ps.length > 1 ? Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) : 0
-    return { x, y, dist }
-  }
-
-  function onPointerDown(e: PointerEvent) {
-    if (e.button !== 0 && e.pointerType === 'mouse') return
-    cancelAnimationFrame(frame)
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    gesture = { ...gestureState(), moved: gesture?.moved ?? 0 }
-    if (pointers.size === 1) dragged = false
-  }
-
-  function onPointerMove(e: PointerEvent) {
-    if (!pointers.has(e.pointerId) || !gesture) return
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    const next = gestureState()
-    gesture.moved += Math.hypot(next.x - gesture.x, next.y - gesture.y)
-    if (gesture.moved > 4 || pointers.size > 1) {
-      if (!dragged) svg?.setPointerCapture(e.pointerId)
-      dragged = true
-      panning = true
-      panBy(next.x - gesture.x, next.y - gesture.y)
-      if (pointers.size > 1 && gesture.dist > 0) zoomAt(next.x, next.y, next.dist / gesture.dist)
-      syncFocus()
-    }
-    gesture = { ...next, moved: gesture.moved }
-  }
-
-  function onPointerUp(e: PointerEvent) {
-    pointers.delete(e.pointerId)
-    if (!pointers.size) panning = false
-    gesture = pointers.size ? { ...gestureState(), moved: gesture?.moved ?? 0 } : null
-  }
-
-  /** A drag or pinch shouldn't also count as a click on the circle under it. */
-  function onClickCapture(e: MouseEvent) {
-    if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false }
   }
 
   async function renameFocused() {
@@ -262,8 +162,6 @@
     await api.updateTopic(f.data.topicId, { name })
     await app.refresh()
   }
-
-  const vb = $derived(`${view[0] - view[2] / 2} ${view[1] - view[2] / 2} ${view[2]} ${view[2]}`)
 </script>
 
 <section class="topics">
@@ -282,34 +180,26 @@
   <div class="stage" bind:clientWidth={stageW} bind:clientHeight={stageH}>
     {#if root && root.children?.length}
       <svg
-        bind:this={svg}
-        viewBox={vb}
+        bind:this={camera.svg}
+        viewBox={camera.viewBox}
         preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label="Topic clusters"
-        class:dragging={panning}
-        onwheel={onWheel}
-        onpointerdown={onPointerDown}
-        onpointermove={onPointerMove}
-        onpointerup={onPointerUp}
-        onpointercancel={onPointerUp}
-        onclickcapture={onClickCapture}
+        class:dragging={camera.panning}
+        onwheel={camera.onwheel}
+        onpointerdown={camera.onpointerdown}
+        onpointermove={camera.onpointermove}
+        onpointerup={camera.onpointerup}
+        onpointercancel={camera.onpointerup}
+        onclickcapture={camera.onclickcapture}
       >
-        <defs>
-          {#each hues as h (h)}
-            {#each ['bubble', 'bead'] as const as kind (kind)}
-              <radialGradient id={gradientId(kind, h)} cx="50%" cy="50%" r="50%" fx={kind === 'bead' ? '34%' : '32%'} fy={kind === 'bead' ? '28%' : '24%'}>
-                {#each stops(kind, h) as [offset, color] (offset)}<stop {offset} stop-color={color} />{/each}
-              </radialGradient>
-            {/each}
-          {/each}
-        </defs>
+        <defs><GlassDefs {uid} {hues} {dark} /></defs>
         {#each nodes as n (n.data.key)}
           {#if n.depth > 0}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <circle
               cx={n.x} cy={n.y} r={n.r}
-              fill="url(#{gradientId(n.data.noteId ? 'bead' : 'bubble', hueOf(n))})"
+              fill="url(#{glassId(uid, n.data.noteId ? 'bead' : 'bubble', hueOf(n))})"
               class:leaf={!!n.data.noteId}
               class:selected={selected(n)}
               class:highlight={highlighted(n)}
