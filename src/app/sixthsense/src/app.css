@@ -38,6 +38,7 @@
   --radius: 12px;
   --pill: 999px;
   --mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, monospace;
+  --serif: 'Iowan Old Style', Charter, 'Bitstream Charter', 'Source Serif 4', 'Source Serif Pro', Cambria, Georgia, 'Noto Serif', 'DejaVu Serif', serif;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.5;
