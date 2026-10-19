@@ -302,6 +302,21 @@ public sealed class KnowledgeTools(CurrentKnowledge knowledge, HybridRetriever r
         return $"Updated note '{n.Data.Title}' (note:{n.Id}).";
     }
 
+    [McpServerTool(Name = "delete_note", Destructive = true), Description(
+        "Permanently delete a note or imported file from the user's knowledge, including its original file, chunks and links. " +
+        "Entities only this note mentioned are removed too. Cannot be undone: only delete when the user asked for it.")]
+    public async Task<string> DeleteNote(
+        [Description("Note id, exact title or imported file name")] string note,
+        CancellationToken ct = default)
+    {
+        var store = await knowledge.StoreAsync();
+        var s = await store.GetSnapshotAsync(ct);
+        if (Resolve(s, note) is not { } n) return $"No note found for '{note}'.";
+        return await store.DeleteNoteAsync(n.Id, ct)
+            ? $"Deleted note '{n.Data.Title}' (note:{n.Id})."
+            : $"Note '{n.Data.Title}' (note:{n.Id}) was already deleted.";
+    }
+
     private static NoteNode? Resolve(KnowledgeSnapshot s, string idOrTitle)
     {
         var raw = idOrTitle.Trim();

@@ -105,9 +105,10 @@ API used by both clients: `GET /api/v1/sync/tree` (whole file tree, ETag), `GET 
 
 ## Agents
 
-MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `import_file`, `list_files`, `get_file`.
+MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `delete_note`, `import_file`, `list_files`, `get_file`.
 
 - `import_file` adds a whole file (PDF, DOCX, XLSX, PPTX, images, … — see Import) either by local `path` (`serve` / stdio `mcp` only) or as `fileName` + `contentBase64` (max 25 MB; works hosted too). `replace: true` updates a previous import of the same file name. Agents saving files they made (a chart, an HTML page, a slide deck) pass a `description`, so no vision model has to work out what the file is.
+- `delete_note` permanently removes a note or imported file (by id, title or file name), with its original file, chunks and entities nothing else mentions.
 - `get_file` returns the original: images as image content the agent can look at, other files as an embedded resource (up to 10 MB), or written to `saveTo` on disk when running locally.
 - `search_knowledge` takes `files` (note ids, titles or file names) to answer questions about specific documents; `read_note` accepts a file name and pages long documents with `offset` / `maxChars`.
 
