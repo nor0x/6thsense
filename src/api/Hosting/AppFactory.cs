@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Security.Claims;
 using Microsoft.Extensions.FileProviders;
 using SixthSense.Core;
 using SixthSense.Core.Ingest;
@@ -93,7 +94,7 @@ public static class AppFactory
             mcpEndpoint.RequireAuthorization();
         }
 
-        MapSpa(app);
+        MapSpa(app, website: !local);
 
         if (local)
         {
@@ -109,8 +110,11 @@ public static class AppFactory
         return app;
     }
 
-    /// <summary>The Svelte app is embedded into the assembly at build time (see SixthSense.csproj).</summary>
-    private static void MapSpa(WebApplication app)
+    /// <summary>
+    /// The Svelte app is embedded into the assembly at build time (see SixthSense.csproj), together with the public
+    /// website (home.html). With <paramref name="website"/> (hosted), signed-out visitors to / get the website.
+    /// </summary>
+    private static void MapSpa(WebApplication app, bool website)
     {
         IFileProvider provider;
         try { provider = new ManifestEmbeddedFileProvider(Assembly.GetExecutingAssembly(), "spa"); }
@@ -123,6 +127,29 @@ public static class AppFactory
         {
             app.MapGet("/", () => Results.Text("SixthSense API is running. Build the web app (npm run build) to embed the UI.", "text/plain"));
             return;
+        }
+
+        if (website && provider.GetFileInfo("home.html").Exists)
+        {
+            app.Use(async (context, next) =>
+            {
+                if (context.Request.Path != "/")
+                {
+                    await next();
+                    return;
+                }
+                // / is the website or the app depending on the session cookie: never reuse one for the other.
+                context.Response.Headers.CacheControl = "no-cache";
+                context.Response.Headers.Vary = "Cookie";
+                if (!ServesWebsite(context.Request, context.User))
+                {
+                    await next();
+                    return;
+                }
+                context.Response.ContentType = "text/html; charset=utf-8";
+                await using var stream = provider.GetFileInfo("home.html").CreateReadStream();
+                await stream.CopyToAsync(context.Response.Body);
+            });
         }
 
         app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = provider });
@@ -139,6 +166,17 @@ public static class AppFactory
             await stream.CopyToAsync(context.Response.Body);
         });
     }
+
+    /// <summary>
+    /// Whether a request for / gets the website rather than the app: only signed-out page views. Sign-in links (?login=)
+    /// and the desktop app's sign-in (?desktop_port=) open the app, which shows the sign-in form; so does /login.
+    /// </summary>
+    internal static bool ServesWebsite(HttpRequest request, ClaimsPrincipal user) =>
+        (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
+        && request.Path == "/"
+        && user.Identity?.IsAuthenticated != true
+        && !request.Query.ContainsKey("login")
+        && !request.Query.ContainsKey("desktop_port");
 
     private static void OpenBrowser(string url)
     {

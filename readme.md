@@ -131,6 +131,8 @@ The log is a table (`sixthsense_activity`) inside the knowledge file, so the std
 
 `sixthsense host` is the multi-user server. People sign in with an emailed magic link (no passwords; the first link creates the account) and get one knowledge file each. Signed-in users create API keys under **Account** for agents and MCP clients.
 
+Signed-out visitors to `/` get the public website (`home.html` in `src/app/sixthsense`: what SixthSense is, with live demos); its buttons open the app's sign-in at `/login`. Sign-in links (`/?login=`), the desktop app's sign-in and signed-in users get the app. `serve` (local) always opens the app.
+
 ```bash
 cp .env.example .env        # fill in PublicUrl, the Resend key and AI keys
 podman compose up --build   # http://localhost:8080 (or ./dev.ps1 -Container / ./dev.sh --container)
@@ -159,7 +161,7 @@ Serve it over HTTPS: session cookies are `Secure`, so put a TLS-terminating prox
 ./dev.ps1        # Windows / PowerShell — or ./dev.sh on macOS, Linux, Git Bash
 ```
 
-Starts the API with hot reload (`dotnet watch`, :5231, knowledge file `data/dev.db`) and the Vite dev server (:5173, proxies `/api` and `/mcp`); installs npm packages on first run. Ctrl+C stops both. Options: `./dev.ps1 -File data/other.db -NoWatch` / `./dev.sh data/other.db`. `./dev.ps1 -Hosted` / `./dev.sh --hosted` runs hosted mode instead (data in `data/hosted/`); without a Resend key the sign-in links are printed in the API log.
+Starts the API with hot reload (`dotnet watch`, :5231, knowledge file `data/dev.db`) and the Vite dev server (:5173, proxies `/api` and `/mcp`); installs npm packages on first run. The website is at http://localhost:5173/home.html. Ctrl+C stops both. Options: `./dev.ps1 -File data/other.db -NoWatch` / `./dev.sh data/other.db`. `./dev.ps1 -Hosted` / `./dev.sh --hosted` runs hosted mode instead (data in `data/hosted/`); without a Resend key the sign-in links are printed in the API log.
 
 Or run the pieces yourself:
 

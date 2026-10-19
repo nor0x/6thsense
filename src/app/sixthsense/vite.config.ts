@@ -7,6 +7,12 @@ const api = process.env.SIXTHSENSE_API ?? 'http://127.0.0.1:5231'
 
 export default defineConfig({
   plugins: [svelte()],
+  build: {
+    rolldownOptions: {
+      // index.html is the app; home.html the public website, served at / to signed-out visitors of a hosted server.
+      input: { app: 'index.html', home: 'home.html' },
+    },
+  },
   server: {
     proxy: {
       '/api': api,

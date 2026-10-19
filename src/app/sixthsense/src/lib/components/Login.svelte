@@ -72,6 +72,7 @@
     {/if}
 
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    <a class="about small muted" href="/">What is SixthSense?</a>
   </div>
 </div>
 
@@ -84,4 +85,6 @@
   .sent { margin-top: 8px; }
   .small { font-size: 12px; margin-top: 8px; }
   .error { color: var(--text); font-weight: 550; }
+  .about { margin-top: 16px; text-decoration: none; }
+  .about:hover { color: var(--text); }
 </style>

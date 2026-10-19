@@ -52,6 +52,8 @@ class AppState {
     try {
       this.me = await api.me()
       this.needsLogin = false
+      // The website's sign-in buttons open /login; once signed in, the app lives at /.
+      if (location.pathname === '/login') history.replaceState(null, '', '/' + location.search + location.hash)
       if (!welcomeSeen()) this.welcomeOpen = true
       await this.refresh()
     } catch (e) {
