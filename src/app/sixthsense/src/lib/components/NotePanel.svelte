@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { api, download, type Note, type NoteContext, type NoteFile } from '../api'
+  import { api, download, webUrl, type Note, type NoteContext, type NoteFile } from '../api'
   import { app, topicColor } from '../state.svelte'
   import { createRenderer } from '../markdown'
   import { askState } from '../ask.svelte'
@@ -100,6 +100,26 @@
     }).catch(() => {})
   })
 
+  let refreshing = $state(false)
+  async function refreshOrigin() {
+    if (!note?.origin) return
+    if (markdown !== note.markdown && !confirm(`Replace this note's text with the current version from ${note.origin.sourceName}? Your edits will be lost.`)) return
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+    refreshing = true
+    try {
+      const n = await api.refreshFromSource(note.id)
+      note = n
+      markdown = n.markdown
+      title = n.title
+      app.notify(`Updated from ${n.origin?.sourceName ?? 'its source'}`)
+      app.schedulePoll(1000)
+    } catch (e) {
+      app.notify(`Couldn't refresh: ${(e as Error).message}`)
+    } finally {
+      refreshing = false
+    }
+  }
+
   async function describe() {
     if (!note) return
     const again = !!note.file?.extractedBy?.startsWith('vision:')
@@ -190,7 +210,15 @@
         <span class="muted">Folder</span>
         <input bind:value={folder} placeholder="auto (by topic)" onblur={saveFolder} onkeydown={e => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} />
       </label>
-      <span class="muted state">{saving ? 'Saving…' : fileName ? `Imported from ${fileName}${extraction ? ` · ${extraction}` : ''}` : note.source === 'agent' ? 'Written by an agent' : 'Saved'}</span>
+      {#if note.origin && !saving}
+        {@const o = note.origin}
+        <span class="muted state origin" title="Saved from {o.sourceName}{o.account ? ` (${o.account})` : ''} on {new Date(o.savedUtc).toLocaleString()}">
+          From {#if webUrl(o.url)}<a href={webUrl(o.url)} target="_blank" rel="noopener noreferrer">{o.sourceName} ↗</a>{:else}{o.sourceName}{/if}{o.author ? ` · ${o.author}` : ''}{o.dateUtc ? ` · ${new Date(o.dateUtc).toLocaleDateString()}` : ''}
+        </span>
+        <button class="ghost describe" onclick={refreshOrigin} disabled={refreshing} title="Fetch the current version from {o.sourceName}; replaces this note's text">{refreshing ? 'Refreshing…' : 'Refresh'}</button>
+      {:else}
+        <span class="muted state">{saving ? 'Saving…' : fileName ? `Imported from ${fileName}${extraction ? ` · ${extraction}` : ''}` : note.source === 'agent' ? 'Written by an agent' : 'Saved'}</span>
+      {/if}
       {#if describable && !file?.extractionPending}
         <button class="ghost describe" onclick={describe} title="Have the vision model describe the photos, scanned pages and figures in this file">
           {file?.extractedBy?.startsWith('vision:') ? 'Describe again' : 'Describe images'}
@@ -262,6 +290,8 @@
   .folder { display: flex; align-items: center; gap: 6px; }
   .folder input { padding: 2px 10px; font-size: 12px; width: 180px; border-radius: var(--pill); }
   .state { margin-left: auto; }
+  .origin a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .origin a:hover { color: var(--text); }
   .error { margin: 0 16px 8px; padding: 6px 12px; border-radius: var(--radius); border: 1px dashed var(--text); font-size: 12px; }
   .body { flex: 1; display: grid; grid-template-columns: 1fr; min-height: 0; border-top: 1px solid var(--border); }
   .body.split { grid-template-columns: 1fr 1fr; }

@@ -48,6 +48,12 @@ public static class ExportService
                         .AppendLine($"created: {note.Data.CreatedUtc:O}")
                         .AppendLine($"updated: {note.Data.UpdatedUtc:O}");
                     if (note.Data.Tags.Count > 0) sb.AppendLine($"tags: [{string.Join(", ", note.Data.Tags)}]");
+                    if (note.Data.Origin is { } origin)
+                    {
+                        sb.AppendLine($"source: \"{origin.SourceName.Replace("\"", "\\\"")}\"");
+                        if (origin.Url is not null) sb.AppendLine($"source_url: \"{origin.Url.Replace("\"", "%22")}\"");
+                        sb.AppendLine($"source_ref: \"{origin.Ref.Replace("\"", "%22")}\"");
+                    }
                     sb.AppendLine("---").AppendLine().Append(note.Data.Markdown);
 
                     var entry = zip.CreateEntry(path, CompressionLevel.Optimal);

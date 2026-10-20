@@ -1,11 +1,14 @@
-import { api, ApiError, auth, importFiles, type Guid, type Me, type NoteSummary, type Status } from './api'
+import { api, ApiError, auth, importFiles, type ConnectorStatus, type Guid, type Me, type NoteSummary, type Status } from './api'
 
 export type Theme = 'system' | 'light' | 'dark'
 const THEME_KEY = 'sixthsense.theme'
 const WELCOME_KEY = 'sixthsense.welcomeSeen'
 
-/** 'activity' (what agents did) and 'dev' (raw database contents) are reached from the sidebar footer, not the main views list. */
-export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'activity' | 'dev'
+/**
+ * 'connectors' (connected services) has its own sidebar section; 'activity' (what agents did) and 'dev' (raw database
+ * contents) are reached from the sidebar footer, not the main views list.
+ */
+export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'connectors' | 'activity' | 'dev'
 export const VIEWS: { id: ViewName; label: string; hint: string }[] = [
   { id: 'folders', label: 'Explorer', hint: 'Explorer tree that adapts to your topics' },
   { id: 'topics', label: 'Topics', hint: 'Nested topic clusters' },
@@ -18,6 +21,8 @@ class AppState {
   needsLogin = $state(false)
   status = $state<Status | null>(null)
   notes = $state<NoteSummary[]>([])
+  /** Services the user can connect (Microsoft 365, …), with their connection if any. */
+  connectors = $state<ConnectorStatus[]>([])
   view = $state<ViewName>('folders')
   selectedNoteId = $state<Guid | null>(null)
   paletteOpen = $state(false)
@@ -42,6 +47,7 @@ class AppState {
 
   async init() {
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => (this.systemDark = e.matches))
+    this.readConnectorReturn()
     this.readHash()
     window.addEventListener('hashchange', () => this.readHash())
     await this.load()
@@ -54,8 +60,8 @@ class AppState {
       this.needsLogin = false
       // The website's sign-in buttons open /login; once signed in, the app lives at /.
       if (location.pathname === '/login') history.replaceState(null, '', '/' + location.search + location.hash)
-      if (!welcomeSeen()) this.welcomeOpen = true
-      await this.refresh()
+      if (!welcomeSeen() && this.view !== 'connectors') this.welcomeOpen = true
+      await Promise.all([this.refresh(), this.loadConnectors()])
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) this.needsLogin = true
       else this.notify(`Cannot reach the SixthSense API: ${(e as Error).message}`)
@@ -100,6 +106,24 @@ class AppState {
         this.schedulePoll(15000)
       }
     }, delay)
+  }
+
+  async loadConnectors() {
+    try { this.connectors = await api.connectors() } catch { /* older server: no connectors */ }
+  }
+
+  /** Back from a service's sign-in page: /?connected=<id>#/connectors or /?connector_error=<message>#/connectors. */
+  private readConnectorReturn() {
+    const params = new URLSearchParams(location.search)
+    const connected = params.get('connected')
+    const error = params.get('connector_error')
+    if (connected === null && error === null) return
+    params.delete('connected')
+    params.delete('connector_error')
+    const search = params.toString()
+    history.replaceState(null, '', location.pathname + (search ? `?${search}` : '') + location.hash)
+    if (error) this.notify(`Couldn't connect: ${error}`)
+    else this.notify('Connected. Search it below, or ask your agents to.')
   }
 
   setView(view: ViewName) {
@@ -183,7 +207,7 @@ class AppState {
 
   private readHash() {
     const [, view, note] = location.hash.split('/')
-    if (view === 'dev' || view === 'activity' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
+    if (view === 'dev' || view === 'activity' || view === 'connectors' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
     this.selectedNoteId = note || null
   }
 

@@ -84,12 +84,17 @@ public sealed class KnowledgeSnapshot
             .Where(n => string.Equals(FileNameOf(n), fileName.Trim(), StringComparison.OrdinalIgnoreCase))
             .MaxBy(n => n.Data.UpdatedUtc);
 
+    /// <summary>The note saved from this item of a connected service (see <see cref="NoteOrigin.Ref"/>).</summary>
+    public NoteNode? FindNoteByOrigin(string itemRef) =>
+        Notes.Values.Where(n => n.Data.Origin?.Ref == itemRef).MaxBy(n => n.Data.UpdatedUtc);
+
     public Note ToNote(NoteNode n) => new(
         n.Id, n.Data.Title, n.Data.Markdown, n.Data.FolderPath, n.Data.Tags, n.Data.Canvas, n.Data.Source,
         n.Data.CreatedUtc, n.Data.UpdatedUtc, TopicOf(n.Id), n.Data.IngestError,
         n.Data is { HasBlob: true, FileName: { } file }
             ? new NoteFile(file, Ingest.DocumentImporter.ContentType(file), n.Data.FileSize ?? 0, n.Data.ExtractionPending, n.Data.ExtractedBy)
-            : null);
+            : null,
+        n.Data.Origin);
 
     public NoteSummary ToSummary(NoteNode n) => new(
         n.Id, n.Data.Title, Snippet(n.Data.Markdown), n.Data.FolderPath, TopicOf(n.Id), n.Data.UpdatedUtc, FileNameOf(n));

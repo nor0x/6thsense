@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SixthSense.Core.AI;
 using SixthSense.Core.Answering;
+using SixthSense.Core.Connectors;
 using SixthSense.Core.Ingest;
 using SixthSense.Core.Retrieval;
 using SixthSense.Core.Storage;
@@ -30,6 +32,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FileImportService>();
         services.AddSingleton<HybridRetriever>();
         services.AddSingleton<AnswerService>();
+
+        // Connected services. The host registers an ISecretProtector (connection tokens are encrypted at rest).
+        services.Configure<ConnectorOptions>(configuration.GetSection("Connectors"));
+        services.TryAddSingleton(_ => new ConnectorHttp());
+        services.AddSingleton<ConnectionStore>();
+        services.AddSingleton<IConnector, MicrosoftGraphConnector>();
+        services.AddSingleton<ConnectorService>();
         return services;
     }
 }

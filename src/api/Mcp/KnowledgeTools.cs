@@ -206,6 +206,14 @@ public sealed class KnowledgeTools(CurrentKnowledge knowledge, HybridRetriever r
         if (topic is not null) sb.AppendLine($"topic: {topic}");
         if (n.Data.Tags.Count > 0) sb.AppendLine($"tags: [{string.Join(", ", n.Data.Tags)}]");
         if (links.Count > 0) sb.AppendLine($"linked: [{string.Join(", ", links)}]");
+        if (n.Data.Origin is { } origin)
+        {
+            sb.AppendLine($"source: {origin.SourceName}{(origin.Account is null ? "" : $" ({origin.Account})")}");
+            if (origin.Author is not null) sb.AppendLine($"source_author: {origin.Author}");
+            if (origin.DateUtc is { } date) sb.AppendLine($"source_date: {date:O}");
+            if (origin.Url is not null) sb.AppendLine($"source_url: {origin.Url}");
+            sb.AppendLine($"source_ref: {origin.Ref} (read_connected has the current version)");
+        }
         if (KnowledgeSnapshot.FileNameOf(n) is { } file)
         {
             sb.AppendLine($"file: {file}");

@@ -18,6 +18,13 @@ export interface Note {
   ingestError: string | null
   /** The original file a note was imported from, if it is kept (not for markdown / text files). */
   file?: NoteFile | null
+  /** The item in a connected service this note was saved from (an email, an event, a OneDrive file…). */
+  origin?: NoteOrigin | null
+}
+
+export interface NoteOrigin {
+  connector: string; source: string; sourceName: string; ref: string
+  account: string | null; url: string | null; author: string | null; dateUtc: string | null; savedUtc: string
 }
 
 /** extractedBy: 'text', 'vision:<model>' or 'agent'. */
@@ -110,6 +117,20 @@ export interface ActivitySummary {
 }
 export interface ActivityFilter { kind?: ActivityKind | null; client?: string | null; q?: string | null; before?: number | null; limit?: number }
 
+// ---- connected services (Microsoft 365, …)
+export interface ConnectorSource { id: string; name: string; hint: string }
+export interface Connection { connector: string; account: string; displayName: string | null; createdUtc: string; updatedUtc: string; lastError: string | null }
+export interface ConnectorStatus { id: string; name: string; description: string; configured: boolean; sources: ConnectorSource[]; connection: Connection | null }
+/** One thing in a connected service; ref is how it is read and saved. noteId: the note it was saved as. */
+export interface ExternalItem {
+  ref: string; connector: string; source: string; title: string; snippet: string | null; author: string | null
+  dateUtc: string | null; url: string | null; details: string | null; fileName: string | null; size: number | null; noteId: Guid | null
+}
+export interface ExternalPage { items: ExternalItem[]; next: string | null; warnings: string[] | null }
+export interface ExternalItemContent { item: ExternalItem; markdown: string }
+export interface SaveResult { ref: string; noteId: Guid | null; title: string | null; error: string | null; updated: boolean }
+export interface ConnectorQuery { q?: string; source?: string | null; since?: string | null; until?: string | null; top?: number; cursor?: string | null }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
@@ -124,10 +145,24 @@ async function request<T>(method: string, path: string, body?: unknown, base = '
   const headers: Record<string, string> = { ...BASE_HEADERS }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const res = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
-  if (!res.ok) throw new ApiError(res.status, (await res.text()) || res.statusText)
+  if (!res.ok) throw new ApiError(res.status, problemDetail(await res.text()) || res.statusText)
   if (res.status === 204 || res.status === 202) return undefined as T
   const type = res.headers.get('content-type') ?? ''
   return (type.includes('json') ? res.json() : res.text()) as Promise<T>
+}
+
+/** The URL if it is a web link (http/https), so links from other services can't run script when clicked. */
+export function webUrl(url: string | null | undefined): string | null {
+  return url && /^https?:\/\//i.test(url) ? url : null
+}
+
+/** The message of an RFC 7807 problem response (its "detail"), or the body as is. */
+function problemDetail(body: string) {
+  try {
+    const json = JSON.parse(body)
+    if (json && typeof json.detail === 'string') return json.detail
+  } catch { /* not JSON */ }
+  return body
 }
 
 export const api = {
@@ -177,6 +212,21 @@ export const api = {
   activityChildren: (id: string) => request<ActivityEntry[]>('GET', `/activity/${encodeURIComponent(id)}/children`),
   activitySummary: (days = 7) => request<ActivitySummary>('GET', `/activity/summary?days=${days}`),
   clearActivity: () => request<void>('DELETE', '/activity'),
+
+  connectors: () => request<ConnectorStatus[]>('GET', '/connectors'),
+  /** Starts signing in to a service; the browser then goes to the returned URL and comes back to /#/connectors. */
+  connect: (id: string) => request<{ url: string }>('POST', `/connectors/${id}/connect`),
+  disconnect: (id: string) => request<void>('DELETE', `/connectors/${id}`),
+  searchConnector: (id: string, query: ConnectorQuery) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries(query)) if (v !== null && v !== undefined && v !== '') p.set(k, String(v))
+    return request<ExternalPage>('GET', `/connectors/${id}/search?${p}`)
+  },
+  connectorItem: (ref: string) => request<ExternalItemContent>('GET', `/connectors/item?ref=${encodeURIComponent(ref)}`),
+  saveConnectorItems: (refs: string[], folderPath?: string | null) =>
+    request<SaveResult[]>('POST', '/connectors/save', { refs, folderPath: folderPath || null }),
+  /** Replaces a saved note's text with the current version from its source. */
+  refreshFromSource: (id: Guid) => request<Note>('POST', `/notes/${id}/refresh`),
 
   // hosted mode: API keys for agents / MCP clients
   apiKeys: () => request<ApiKeyInfo[]>('GET', '/keys'),

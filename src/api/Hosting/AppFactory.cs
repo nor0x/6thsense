@@ -50,7 +50,8 @@ public static class AppFactory
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 
-        builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<KnowledgeTools>().WithActivityLog();
+        builder.AddConnectorHosting(local);
+        builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<KnowledgeTools>().WithTools<ConnectorTools>().WithActivityLog();
 
         if (local)
         {
@@ -83,6 +84,7 @@ public static class AppFactory
         }).AllowAnonymous();
         var api = app.MapKnowledgeApi();
         var activity = api.MapActivityApi();
+        var connectorAccount = api.MapConnectorApi();
         var mcpEndpoint = app.MapMcp("/mcp");
         if (!local)
         {
@@ -90,6 +92,8 @@ public static class AppFactory
             api.MapApiKeys();
             // An agent's key can't read or wipe its own trail.
             activity.RequireAuthorization(HostedAuth.SessionOnly);
+            // Connecting and disconnecting services is for the user in the browser; agents (API keys) only read and save.
+            connectorAccount.RequireAuthorization(HostedAuth.SessionOnly);
             api.RequireAuthorization();
             mcpEndpoint.RequireAuthorization();
         }

@@ -57,6 +57,44 @@ public sealed class NoteData
     public string? PlacementHint { get; set; }
     /// <summary>Client-generated id of the upload that created this note, so sync clients can retry safely.</summary>
     public string? SyncClientId { get; set; }
+
+    /// <summary>The item in a connected service (an email, an event, a OneDrive file, …) this note was saved from.</summary>
+    public NoteOrigin? Origin { get; set; }
+}
+
+/// <summary>
+/// Where a note came from when it was saved from a connected service. Saving the same item again updates the note
+/// (matched by <see cref="Ref"/>), and the note can be refreshed from its source.
+/// </summary>
+public sealed class NoteOrigin
+{
+    /// <summary>Connector id, e.g. <c>microsoft</c>.</summary>
+    public string Connector { get; set; } = "";
+    /// <summary>Source within the connector, e.g. <c>mail</c>, <c>calendar</c>, <c>files</c>.</summary>
+    public string Source { get; set; } = "";
+    /// <summary>Human-readable source, e.g. <c>Outlook mail</c>.</summary>
+    public string SourceName { get; set; } = "";
+    /// <summary>Stable reference of the item, <c>&lt;connector&gt;:&lt;source&gt;:&lt;id&gt;</c>.</summary>
+    public string Ref { get; set; } = "";
+    /// <summary>The account it was read from, e.g. <c>ada@contoso.com</c>.</summary>
+    public string? Account { get; set; }
+    /// <summary>Opens the item in its own app (Outlook on the web, OneDrive, …).</summary>
+    public string? Url { get; set; }
+    /// <summary>Sender, organizer or last editor.</summary>
+    public string? Author { get; set; }
+    /// <summary>When it was sent, starts, or was last changed at the source.</summary>
+    public DateTime? DateUtc { get; set; }
+    /// <summary>When SixthSense last fetched it.</summary>
+    public DateTime SavedUtc { get; set; }
+
+    /// <summary>One line for agents and citations: <c>Outlook mail, from Bob, 2026-10-12 (https://…)</c>.</summary>
+    public string Describe()
+    {
+        var parts = new List<string> { SourceName.Length > 0 ? SourceName : Source };
+        if (!string.IsNullOrWhiteSpace(Author)) parts.Add("from " + Author);
+        if (DateUtc is { } d) parts.Add(d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        return string.Join(", ", parts) + (string.IsNullOrWhiteSpace(Url) ? "" : $" ({Url})");
+    }
 }
 
 /// <summary>What a vision model saw in an image (also the structured output it is asked for).</summary>
@@ -127,7 +165,8 @@ public sealed record Note(
     DateTime UpdatedUtc,
     Guid? TopicId,
     string? IngestError,
-    NoteFile? File = null);
+    NoteFile? File = null,
+    NoteOrigin? Origin = null);
 
 /// <summary>The original file a note was imported from (kept in the knowledge file).</summary>
 /// <param name="ExtractionPending">Its images still wait for a vision model to describe them.</param>

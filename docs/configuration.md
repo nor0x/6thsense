@@ -62,6 +62,36 @@ Every image sent to the vision provider shows up in **Activity** as `chat:descri
 | OpenRouter | [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) (`sk-or-…`) | Defaults to `https://openrouter.ai/api/v1` |
 | Ollama | none | URL of your Ollama server. It must be reachable from the server; `localhost` won't work there. |
 
+## Connectors
+
+Connected services ([readme](../readme.md#connectors)) need an app registration with the service. Without one, **Connectors** shows the service as *not set up* and nothing else changes. Connection tokens are encrypted with ASP.NET Data Protection: with the `Hosted:KeysDir` keys when hosted (losing them means everyone connects again), with `~/.sixthsense/keys` locally (protected by DPAPI on Windows).
+
+| Environment variable | Default | Used in | Notes |
+|---|---|---|---|
+| `SIXTHSENSE_Connectors__Microsoft__ClientId` | empty (off) | [`MicrosoftGraphConnector.cs`](../src/core/SixthSense.Core/Connectors/MicrosoftGraphConnector.cs) | *Application (client) ID* of the app registration, below |
+| `SIXTHSENSE_Connectors__Microsoft__ClientSecret` | empty | same | Client secret of a *Web* redirect URI (hosted). Leave it empty for a public client (*Mobile and desktop* redirect URI, PKCE only), the usual choice for `serve` on your own computer |
+| `SIXTHSENSE_Connectors__Microsoft__Tenant` | `common` | same | `common` (work, school and personal accounts), `organizations`, `consumers`, or your tenant id to allow only your organization |
+| `SIXTHSENSE_Connectors__Microsoft__Scopes` | `offline_access openid profile email User.Read Mail.Read Calendars.Read Files.Read.All Notes.Read Tasks.Read` | same | Delegated Microsoft Graph permissions it asks for. All read-only, and none needs admin consent, though an organization can require it |
+| `SIXTHSENSE_Connectors__Microsoft__RedirectUri` | derived | [`ConnectorEndpoints.cs`](../src/api/Endpoints/ConnectorEndpoints.cs) | Hosted: `<PublicUrl>/api/v1/connectors/microsoft/callback`. Local: `http://localhost:<port>/api/v1/connectors/microsoft/callback` (127.0.0.1 is sent as localhost). Set it only if that isn't the address people use |
+| `SIXTHSENSE_Connectors__Microsoft__Authority`, `__GraphUrl` | `https://login.microsoftonline.com`, `https://graph.microsoft.com/v1.0` | same | For national clouds, e.g. `https://login.microsoftonline.us` and `https://graph.microsoft.us/v1.0` |
+| `SIXTHSENSE_Connectors__File` | `connections.db` next to `Hosted:UsersFile`; `~/.sixthsense/connections.db` locally | [`ConnectionStore.cs`](../src/core/SixthSense.Core/Connectors/ConnectionStore.cs) | Who connected what, with encrypted tokens. Never inside a knowledge file |
+
+Personal Microsoft accounts (Outlook.com, Hotmail, Live, OneDrive personal) work like work and school accounts, as long as the app registration allows them (step 1 below) and `Tenant` is `common` or `consumers`. Every permission it asks for is available to personal accounts. Where personal accounts behave differently, the connector does the work itself: mail is searched by plain words with the dates applied afterwards (Outlook.com ignores `received>=` and similar in searches), OneNote titles and open To Do tasks are matched by SixthSense when Graph won't filter them, and without keywords OneDrive lists its newest files once Microsoft's "recent files" list is gone (it is being retired in November 2026).
+
+### Registering the app in Microsoft Entra ID
+
+1. [Azure portal](https://portal.azure.com) → **Microsoft Entra ID** → **App registrations** → *New registration*. Name it (people see it when they sign in, e.g. *6thsense*), and under *Supported account types* pick **Accounts in any organizational directory and personal Microsoft accounts** (that matches `Tenant=common`).
+2. Add the redirect URI:
+   - Hosted: platform **Web**, `https://6thsen.se/api/v1/connectors/microsoft/callback` (your `PublicUrl`). Then **Certificates & secrets** → *New client secret*, and put its *Value* (not the ID) in `ClientSecret`. Secrets expire; note the date.
+   - Local (`sixthsense serve`): platform **Mobile and desktop applications**, custom URI `http://localhost/api/v1/connectors/microsoft/callback`. Microsoft ignores the port for `localhost`, so it works with any `-p`. No secret.
+   - Development: the local URI covers the Vite dev server too (`./dev.sh` signs in through `http://localhost:5173`).
+3. **API permissions** → *Add a permission* → **Microsoft Graph** → *Delegated permissions*: `offline_access`, `User.Read`, `Mail.Read`, `Calendars.Read`, `Files.Read.All`, `Notes.Read`, `Tasks.Read`. (Users consent when they connect; an admin can *Grant admin consent* for an organization.)
+4. Copy the *Application (client) ID* from **Overview** into `Connectors:Microsoft:ClientId` (and the secret, hosted). Locally, in `~/.sixthsense/config.json`:
+
+   ```json
+   { "Connectors": { "Microsoft": { "ClientId": "00000000-0000-0000-0000-000000000000" } } }
+   ```
+
 ## Activity log
 
 What agents (MCP, API keys) and the AI provider did with a user's knowledge is recorded in that user's knowledge file ([`ActivityLog.cs`](../src/core/SixthSense.Core/Storage/ActivityLog.cs)) and shown under **Activity** in the app. Old entries are pruned automatically.
@@ -99,7 +129,7 @@ Repository secrets (GitHub → **Settings** → *Secrets and variables* → **Ac
 | `MONSTERASP_HOST` | SFTP host from the MonsterASP control panel (your site's FTP/SFTP access) |
 | `MONSTERASP_USERNAME` | SFTP user from the same page |
 | `MONSTERASP_PASSWORD` | Its password |
-| `APPSETTINGS_PRODUCTION` | The production settings as JSON: `Hosted:PublicUrl` (required), `AllowedHosts`, the Resend key and the AI keys. Any setting from this page can go here. |
+| `APPSETTINGS_PRODUCTION` | The production settings as JSON: `Hosted:PublicUrl` (required), `AllowedHosts`, the Resend key, the AI keys and the connector app registrations. Any setting from this page can go here. |
 
 Keep the production settings in `appsettings.MonsterASP.json` (git-ignored; copy [`appsettings.MonsterASP.example.json`](../appsettings.MonsterASP.example.json)) and upload it with:
 
