@@ -59,7 +59,7 @@ jobs:
 
       # The site runs in the Production environment, so this file is loaded on top of appsettings.json.
       # APPSETTINGS_PRODUCTION holds the whole JSON (PublicUrl, AllowedHosts, keys); it overrides the defaults below.
-      # Data lives next to wwwroot (the working directory under IIS), so deploys never touch it.
+      # Data lives next to wwwroot (the working directory under IIS), so deploys never touch it; so do the downloads release.yml uploads.
       - name: Write production settings
         id: settings
         env:
@@ -77,7 +77,7 @@ jobs:
           printf '%s' "$APPSETTINGS" | jq --arg rev "$REVISION" '
             {
               Storage: {Root: "../data/users"},
-              Hosted: {UsersFile: "../data/users.db", KeysDir: "../data/keys", TrustProxy: false}
+              Hosted: {UsersFile: "../data/users.db", KeysDir: "../data/keys", DownloadsDir: "../downloads", TrustProxy: false}
             } * . * {Revision: $rev}' > release_folder/appsettings.Production.json
           echo "url=${url%/}" >> "$GITHUB_OUTPUT"
 
