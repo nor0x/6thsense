@@ -31,7 +31,8 @@ public static class SyncEndpoints
     {
         var cursor = store.Cursor;
         var snapshot = await store.GetSnapshotAsync(ct);
-        return Trees.GetValue(snapshot, s => FileTree.Build(s, cursor));
+        // Skill changes invalidate the snapshot too, so a tree cached for it has current skills.
+        return Trees.GetValue(snapshot, s => FileTree.Build(s, cursor, store.Skills.ListWithFiles(), store.Skills.ListDrafts()));
     }
 
     public static RouteGroupBuilder MapSyncApi(this RouteGroupBuilder api)
@@ -65,7 +66,10 @@ public static class SyncEndpoints
 
         sync.MapGet("/items/{id}/content", async Task<Results<FileContentHttpResult, NotFound>> (string id, HttpContext http, CurrentKnowledge k, CancellationToken ct) =>
         {
+            id = ItemId(id);
             var store = await k.StoreAsync();
+            if (SkillSync.Parse(id) is { IsFile: true } skillFile)
+                return SkillSync.Content(store, skillFile, http) is { } file ? file : TypedResults.NotFound();
             if (NoteId(id) is not { } noteId || !(await store.GetSnapshotAsync(ct)).Notes.TryGetValue(noteId, out var note)) return TypedResults.NotFound();
             return Content(store, note, http);
         });
@@ -75,6 +79,8 @@ public static class SyncEndpoints
             IFormFile file, [FromForm] string? hint, [FromForm] string? clientId, CurrentKnowledge k, FileImportService importer, CancellationToken ct) =>
         {
             var store = await k.StoreAsync();
+            // Put into Skills: it belongs to a skill, not the notes.
+            if (await SkillSync.UploadAsync(store, file, Clean(hint), ct) is { } skillResult) return skillResult;
             await using var content = file.OpenReadStream();
             var r = await importer.ImportAsync(store, k.UserKey, file.FileName, content,
                 new ImportOptions(AutoPlace: true, Hint: Clean(hint), ClientId: Clean(clientId)), ct);
@@ -89,7 +95,9 @@ public static class SyncEndpoints
         sync.MapPut("/items/{id}/content", async Task<Results<Ok<SyncItem>, NotFound, BadRequest<SyncError>>> (
             string id, IFormFile file, CurrentKnowledge k, FileImportService importer, CancellationToken ct) =>
         {
+            id = ItemId(id);
             var store = await k.StoreAsync();
+            if (SkillSync.Parse(id) is { } skillItem) return await SkillSync.ReplaceAsync(store, skillItem, file, ct);
             if (NoteId(id) is not { } noteId || !(await store.GetSnapshotAsync(ct)).Notes.TryGetValue(noteId, out var note)) return TypedResults.NotFound();
             await using var content = file.OpenReadStream();
             var r = await importer.ImportAsync(store, k.UserKey, FileTree.FileNameOf(note), content, new ImportOptions(ReplaceNoteId: noteId), ct);
@@ -102,6 +110,7 @@ public static class SyncEndpoints
         // Moves and renames from Explorer / Finder. A file dropped on the root is filed again by the server (it can't stay there).
         sync.MapPatch("/items/{id}", async Task<Results<Ok<SyncItem>, NotFound, Conflict<SyncError>>> (string id, SyncPatch patch, CurrentKnowledge k, PlacementService placement, CancellationToken ct) =>
         {
+            id = ItemId(id);
             var store = await k.StoreAsync();
             var tree = await TreeAsync(store, ct);
             var items = tree.Items.ToDictionary(i => i.Id);
@@ -110,6 +119,9 @@ public static class SyncEndpoints
             if (patch.ParentId is { } pid && pid != item.ParentId && !items.TryGetValue(pid, out target)) return TypedResults.NotFound();
             if (target is { Kind: not FileTree.Folder }) return Conflict("not_a_folder", "Items can only be moved into folders.");
             var name = patch.Name is { } n && !string.IsNullOrWhiteSpace(n) ? n.Trim() : null;
+
+            if (SkillSync.Parse(item.Id) is { } skillItem) return await SkillSync.PatchAsync(store, skillItem, target, name, ct);
+            if (target is not null && SkillSync.InSkills(target.Id)) return Conflict("skills_only", "Only skills go into Skills: a folder with a SKILL.md.");
 
             if (item.NoteId is { } noteId)
             {
@@ -163,6 +175,7 @@ public static class SyncEndpoints
             var store = await k.StoreAsync();
             var tree = await TreeAsync(store, ct);
             if (tree.Items.FirstOrDefault(i => i.Id == request.ParentId) is not { Kind: FileTree.Folder } parent) return TypedResults.NotFound();
+            if (SkillSync.InSkills(parent.Id)) return await SkillSync.CreateFolderAsync(store, parent, request.Name, ct);
             if (parent.Id is FileTree.InboxId or FileTree.UnsortedId) return Conflict("read_only_folder", $"'{parent.Name}' is managed by SixthSense.");
             var name = FileTree.SanitizeName(request.Name, isFile: false);
             var path = parent.Path is { Length: > 0 } p ? $"{p}/{name}" : name;
@@ -173,9 +186,11 @@ public static class SyncEndpoints
 
         sync.MapDelete("/items/{id}", async Task<Results<NoContent, NotFound, Conflict<SyncError>>> (string id, bool? recursive, CurrentKnowledge k, CancellationToken ct) =>
         {
+            id = ItemId(id);
             var store = await k.StoreAsync();
             var tree = await TreeAsync(store, ct);
             if (tree.Items.FirstOrDefault(i => i.Id == id) is not { } item || id == FileTree.RootId) return TypedResults.NotFound();
+            if (SkillSync.InSkills(id)) return SkillSync.Delete(store, id);
             if (item.NoteId is { } noteId)
             {
                 await store.DeleteNoteAsync(noteId, ct);
@@ -231,6 +246,12 @@ public static class SyncEndpoints
             }
         return result;
     }
+
+    /// <summary>
+    /// Ids contain '/' (<c>folder:a/b</c>, <c>skillfile:pdf/scripts/x.py</c>) and clients escape it, but ASP.NET Core decodes every escape
+    /// in a path except %2F.
+    /// </summary>
+    private static string ItemId(string raw) => raw.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
 
     private static Guid? NoteId(string id) =>
         id.StartsWith("note:", StringComparison.Ordinal) && Guid.TryParse(id.AsSpan(5), out var g) ? g : null;

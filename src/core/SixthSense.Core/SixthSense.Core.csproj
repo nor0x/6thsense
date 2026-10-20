@@ -17,6 +17,7 @@
     <PackageReference Include="OllamaSharp" Version="5.4.30" />
     <PackageReference Include="System.Numerics.Tensors" Version="10.0.12" />
     <PackageReference Include="XbergIo.Xberg" Version="1.2.9" />
+    <PackageReference Include="YamlDotNet" Version="18.1.0" />
   </ItemGroup>
 
 </Project>

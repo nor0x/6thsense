@@ -86,6 +86,7 @@ A **SixthSense** folder in Explorer's navigation pane (Windows, Cloud Files API)
 - Everything else behaves like a synced folder: moving a file into a folder pins it there (same as dragging in the web app), renaming a topic folder renames and locks the topic, edits are uploaded, deletes (and moving out of the folder) remove the note, and notes written in the web app or by agents show up as files (`<title>.md`). Files are downloaded on first open.
 - Originals are stored **inside the knowledge file** (the markdown is what gets indexed), so the folder can be rebuilt anywhere and the web app offers "Download original". Files up to 100 MB; images and scans are described by the vision model (see [Import](#import)), and anything that can't be converted (archives, audio, …) is kept and filed by its name and drop location.
 - Topic reorganization is stable: a new cluster that mostly holds an existing topic's notes keeps its id and name, so folders don't jump around. Automatic reorganization runs at most once a day.
+- `Skills` holds your [skills](#skills), one folder each, laid out like a skills directory (`<name>/SKILL.md`, `<name>/scripts/…`). Edit, add, move (within a skill), rename and delete files there like anywhere else; renaming a skill's folder renames the skill. Drop a skill folder into `Skills` to add it: it's a draft (shown as processing, or with what's wrong) until it holds a valid `SKILL.md`, then it becomes a skill in place. Nothing else can be moved into `Skills`, and skill files can't be moved out of their skill.
 
 It syncs with a local knowledge file (the app runs `sixthsense serve` itself) or a SixthSense server (sign in through the browser; the app gets its own API key, revocable under **Account**).
 
@@ -101,11 +102,11 @@ sixthsense-desktop --unregister                                    # remove the 
 
 macOS: `cd src/desktop/macos && xcodegen` (see `project.yml`), set your team for signing (File Provider extensions only load from a signed app with the App Group), and put the `osx-arm64` server build in `artifacts/` so it is bundled for local mode.
 
-API used by both clients: `GET /api/v1/sync/tree` (whole file tree, ETag), `GET /sync/wait?version=` (long-poll), `GET|PUT /sync/items/{id}/content`, `POST /sync/items` (upload; `hint`, `clientId`), `PATCH /sync/items/{id}` (`parentId`, `name`), `POST /sync/folders`, `DELETE /sync/items/{id}`.
+API used by both clients (item ids are escaped; skill items have ids starting with `skill`): `GET /api/v1/sync/tree` (whole file tree, ETag), `GET /sync/wait?version=` (long-poll), `GET|PUT /sync/items/{id}/content`, `POST /sync/items` (upload; `hint`, `clientId`), `PATCH /sync/items/{id}` (`parentId`, `name`), `POST /sync/folders`, `DELETE /sync/items/{id}`.
 
 ## Agents
 
-MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `delete_note`, `import_file`, `list_files`, `get_file`.
+MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `delete_note`, `import_file`, `list_files`, `get_file`, and for [skills](#skills) `list_skills`, `get_skill`, `save_skill`, `delete_skill`, `download_skills`.
 
 - `import_file` adds a whole file (PDF, DOCX, XLSX, PPTX, images, … — see Import) either by local `path` (`serve` / stdio `mcp` only) or as `fileName` + `contentBase64` (max 25 MB; works hosted too). `replace: true` updates a previous import of the same file name. Agents saving files they made (a chart, an HTML page, a slide deck) pass a `description`, so no vision model has to work out what the file is.
 - `delete_note` permanently removes a note or imported file (by id, title or file name), with its original file, chunks and entities nothing else mentions.
@@ -120,6 +121,20 @@ Claude Desktop (`claude_desktop_config.json`):
 ```
 
 HTTP MCP is served at `/mcp` (`serve` and `host`; hosted requires `Authorization: Bearer <api key>`, created under **Account** in the UI). REST API: `/api/v1/*`, OpenAPI at `/openapi/v1.json` in Development.
+
+### Skills
+
+**Skills** (sidebar) keeps your [Agent Skills](https://agentskills.io): folders with a `SKILL.md` (YAML frontmatter with `name` and `description`, then instructions) and optional `scripts/`, `references/` and `assets/`. Create and edit them in the app, or import skill folders, a folder of skills, `.zip` files or loose `SKILL.md` files (drop them on the page). Names and descriptions are checked against the spec; changing `name` in the frontmatter renames the skill. They are stored in the knowledge file (tables `sixthsense_skills`, `sixthsense_skill_files`), so they travel with it.
+
+Agents manage them over MCP and install them where they are read:
+
+- `download_skills` returns every file of the chosen skills (all by default) and tells the agent to write them to `<skills folder>/<name>/…`: `.agents/skills/` in a project or `~/.agents/skills/` for all projects (the cross-client convention), or the client's own folder such as `.claude/skills/`. If the agent doesn't know which folder the user uses, it is told to ask. Binary files come as base64. Locally, `saveTo` writes them directly (scripts made executable); a folder that exists and differs is only replaced with `overwrite: true`.
+- `get_skill` reads a skill (or one of its files with `file`) without installing it; `list_skills` lists them with a `version` that changes with any file.
+- `save_skill` creates or changes one (`name` + `description` + `instructions`, or a full `skillMd`; `files`, `deleteFiles`, `newName`); locally, `path` uploads a skill folder from disk. `delete_skill` removes one.
+
+**Download all** (or `GET /api/v1/export/skills`) is a zip with a folder per skill, ready to unzip into `~/.agents/skills`. With the [desktop folder](#desktop-folder-windows--macos), they are also in its `Skills` folder.
+
+API: `GET|POST /api/v1/skills`, `GET|PUT|DELETE /skills/{name}` (`{ "name", "description", "instructions", "skillMd", "files": [{ "path", "content" | "contentBase64" }], "deleteFiles" }`), `GET /skills/{name}/files/{path}`, `GET /skills/{name}/download` (zip), `POST /skills/import` (multipart `files`, optional `paths` with each file's relative path, `?replace=true` to overwrite skills with the same name).
 
 ### Activity
 

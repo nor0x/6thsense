@@ -99,8 +99,7 @@ public static class ApiActivityMiddleware
                 using var doc = JsonDocument.Parse(body);
                 if (doc.RootElement.ValueKind == JsonValueKind.Object)
                     foreach (var p in doc.RootElement.EnumerateObject())
-                        args[p.Name] = p.Value.ValueKind == JsonValueKind.String ? Truncate(p.Value.GetString()!)
-                            : p.Value.GetRawText().Length <= ActivityFilter.MaxArgChars ? p.Value.Clone() : Truncate(p.Value.GetRawText());
+                        args[p.Name] = ActivityFilter.Redact(p.Name, p.Value.Clone()); // the document is gone by the time args are serialized
             }
             catch (JsonException) { args["body"] = Truncate(body); }
         }
