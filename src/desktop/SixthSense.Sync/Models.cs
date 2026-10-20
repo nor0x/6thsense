@@ -31,6 +31,13 @@ public static class SyncIds
     public const string Root = "root";
     public const string Inbox = "special:inbox";
     public const string Unsorted = "special:unsorted";
+    /// <summary>The user's Agent Skills, one folder per skill (see FileTree on the server).</summary>
+    public const string Skills = "special:skills";
     public const string Folder = "folder";
     public const string File = "file";
+
+    /// <summary>A skill or draft folder in Skills, or anything inside one (not Skills itself).</summary>
+    public static bool IsInSkill(string id) =>
+        id.StartsWith("skill:", StringComparison.Ordinal) || id.StartsWith("skillfile:", StringComparison.Ordinal)
+        || id.StartsWith("skilldraft:", StringComparison.Ordinal) || id.StartsWith("skilldraftfile:", StringComparison.Ordinal);
 }

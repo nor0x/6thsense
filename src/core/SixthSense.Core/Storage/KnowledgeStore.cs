@@ -2,6 +2,7 @@ using LiteGraph;
 using LiteGraph.GraphRepositories.Sqlite;
 using SixthSense.Core.Ingest;
 using SixthSense.Core.Model;
+using SixthSense.Core.Skills;
 
 namespace SixthSense.Core.Storage;
 
@@ -28,6 +29,9 @@ public sealed class KnowledgeStore : IAsyncDisposable
     /// <summary>What agents and AI providers did with this knowledge.</summary>
     public ActivityLog Activity { get; }
 
+    /// <summary>The user's Agent Skills, which agents can install from here.</summary>
+    public SkillStore Skills { get; }
+
     public long Version => Interlocked.Read(ref _version);
 
     /// <summary>Opaque change cursor: the in-memory version, qualified by an id of this process so restarts are detected.</summary>
@@ -37,6 +41,9 @@ public sealed class KnowledgeStore : IAsyncDisposable
     {
         FilePath = filePath;
         Activity = new ActivityLog(filePath, activity);
+        Skills = new SkillStore(filePath);
+        // The desktop folder shows skills: a change to them is a change to the tree clients wait for.
+        Skills.Changed += Invalidate;
         _client = client;
         _tenant = tenant;
         _graph = graph;

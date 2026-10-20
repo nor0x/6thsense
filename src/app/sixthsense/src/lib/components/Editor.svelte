@@ -1,18 +1,32 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { EditorView, basicSetup } from 'codemirror'
-  import { EditorState } from '@codemirror/state'
+  import { Compartment, EditorState, type Extension } from '@codemirror/state'
   import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
   import { languages } from '@codemirror/language-data'
   import { autocompletion, type CompletionContext } from '@codemirror/autocomplete'
-  import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+  import { HighlightStyle, LanguageDescription, syntaxHighlighting } from '@codemirror/language'
+  import { yamlFrontmatter } from '@codemirror/lang-yaml'
   import { tags as t } from '@lezer/highlight'
   import { app } from '../state.svelte'
 
-  let { value, onchange }: { value: string; onchange: (value: string) => void } = $props()
+  /** fileName: edit a file rather than a note (no [[link]] completion); highlighted by its extension, markdown with YAML frontmatter. */
+  let { value, onchange, fileName }: { value: string; onchange: (value: string) => void; fileName?: string } = $props()
 
   let host: HTMLDivElement
   let view: EditorView | undefined
+  const language = new Compartment()
+
+  function noteLanguage(): Extension {
+    return [markdown({ base: markdownLanguage, codeLanguages: languages }), autocompletion({ override: [wikilinkCompletion] })]
+  }
+
+  /** Markdown files get YAML frontmatter support (SKILL.md); other files their language, loaded on demand. */
+  async function fileLanguage(name: string): Promise<Extension> {
+    if (/\.(md|markdown|mdx)$/i.test(name)) return yamlFrontmatter({ content: markdown({ base: markdownLanguage, codeLanguages: languages }) })
+    const match = LanguageDescription.matchFilename(languages, name)
+    try { return match ? await match.load() : [] } catch { return [] }
+  }
 
   /** Suggest note titles after typing [[ */
   function wikilinkCompletion(ctx: CompletionContext) {
@@ -63,15 +77,15 @@
         doc: value,
         extensions: [
           basicSetup,
-          markdown({ base: markdownLanguage, codeLanguages: languages }),
+          language.of(fileName ? [] : noteLanguage()),
           EditorView.lineWrapping,
-          autocompletion({ override: [wikilinkCompletion] }),
           theme,
           syntaxHighlighting(highlight),
           EditorView.updateListener.of(u => { if (u.docChanged) onchange(u.state.doc.toString()) }),
         ],
       }),
     })
+    if (fileName) fileLanguage(fileName).then(ext => view?.dispatch({ effects: language.reconfigure(ext) }))
     return () => view?.destroy()
   })
 

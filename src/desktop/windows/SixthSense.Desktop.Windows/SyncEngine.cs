@@ -232,6 +232,13 @@ internal sealed class SyncEngine : ISyncCallbacks, IAsyncDisposable
                     case SyncOpKind.CreateFolder:
                     case SyncOpKind.CreateFile:
                         var target = Full(op.To!);
+                        // A folder dropped into Skills that the server now has (as a draft or a skill) is adopted where it is:
+                        // its files were uploaded from it and already sit at the right paths.
+                        if (op.Kind == SyncOpKind.CreateFolder && SyncIds.IsInSkill(op.Id) && Directory.Exists(target) && Placeholders.Get(target) is null)
+                        {
+                            Placeholders.Convert(target, op.Id);
+                            break;
+                        }
                         if (Path.Exists(target)) { MoveAside(target); pending = true; }
                         if (Path.Exists(target)) break;
                         Placeholders.Create(Path.GetDirectoryName(target)!, Path.GetFileName(target), op.Id, op.Kind == SyncOpKind.CreateFolder,
@@ -372,6 +379,7 @@ internal sealed class SyncEngine : ISyncCallbacks, IAsyncDisposable
             if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(dir) < SettleTime) { pending = true; continue; }
             try
             {
+                if (InsideSkill(dir)) continue; // a skill only holds files: the folder is synced once something is put in it
                 if (EnsureFolder(dir) is null) pending = true;
             }
             catch (Exception e) when (e is SyncApiException or HttpRequestException or IOException or System.Runtime.InteropServices.COMException)
@@ -395,6 +403,14 @@ internal sealed class SyncEngine : ISyncCallbacks, IAsyncDisposable
         _fresh[item.Id] = DateTime.UtcNow;
         Log($"Created folder {Relative(dir)}");
         return item.Id;
+    }
+
+    /// <summary>Whether the nearest synced folder above <paramref name="dir"/> is a skill (or a folder in one).</summary>
+    private bool InsideSkill(string dir)
+    {
+        for (var d = Path.GetDirectoryName(dir); d is not null && d.Length > _root.TrimEnd(Path.DirectorySeparatorChar).Length; d = Path.GetDirectoryName(d))
+            if (Placeholders.Get(d) is { } info) return SyncIds.IsInSkill(info.Id);
+        return false;
     }
 
     private static bool IsHydrated(string path)

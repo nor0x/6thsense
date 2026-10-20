@@ -58,6 +58,8 @@ final class FileProviderExtension: NSObject, NSFileProviderReplicatedExtension {
                 continue
             }
             if state.pending[p.parentIdentifier] != nil { continue } // parent first
+            // A skill only holds files: a folder made in one is synced once something is put in it.
+            if SyncIds.isInSkill(state.serverId(forIdentifier: p.parentIdentifier)) { continue }
             let item = try await api.createFolder(parentId: state.serverId(forIdentifier: p.parentIdentifier), name: p.name)
             ProviderState.update { s in
                 s.pending[p.identifier] = nil
