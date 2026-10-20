@@ -32,6 +32,7 @@ ENV SIXTHSENSE_Revision=$SOURCE_REVISION \
     SIXTHSENSE_Storage__Root=/data/users \
     SIXTHSENSE_Hosted__UsersFile=/data/users.db \
     SIXTHSENSE_Hosted__KeysDir=/data/keys \
+    SIXTHSENSE_Hosted__DownloadsDir=/data/downloads \
     SIXTHSENSE_Hosted__TrustProxy=true
 RUN mkdir -p /data && chown $APP_UID /data
 VOLUME /data

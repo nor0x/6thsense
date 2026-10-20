@@ -18,6 +18,9 @@ public sealed class HostedOptions
 
     /// <summary>Trust X-Forwarded-For/Proto from any proxy (set when running behind a reverse proxy or PaaS router).</summary>
     public bool TrustProxy { get; set; }
+
+    /// <summary>Desktop app and command-line builds, served at /downloads for the download page. The release workflow uploads them with a <c>latest.json</c>.</summary>
+    public string DownloadsDir { get; set; } = "data/downloads";
 }
 
 public sealed record HostedUser(string Id, string Name, string? Email, DateTime CreatedUtc);

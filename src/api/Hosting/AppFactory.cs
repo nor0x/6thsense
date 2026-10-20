@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Security.Claims;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
 using SixthSense.Core;
 using SixthSense.Core.Ingest;
 using SixthSense.Core.Storage;
@@ -94,6 +96,7 @@ public static class AppFactory
             mcpEndpoint.RequireAuthorization();
         }
 
+        if (!local) MapDownloads(app);
         MapSpa(app, website: !local);
 
         if (local)
@@ -111,8 +114,36 @@ public static class AppFactory
     }
 
     /// <summary>
+    /// /downloads serves the desktop and command-line builds that the release workflow uploads: archives with the version
+    /// in their name, and latest.json, which lists them for the download page. The folder is created if it's missing, so
+    /// the first upload is served without a restart.
+    /// </summary>
+    private static void MapDownloads(WebApplication app)
+    {
+        var dir = Path.GetFullPath(app.Services.GetRequiredService<IOptions<HostedOptions>>().Value.DownloadsDir);
+        try { Directory.CreateDirectory(dir); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            app.Logger.LogWarning("The downloads folder {Dir} can't be created ({Error}), so /downloads is not served.", dir, e.Message);
+            return;
+        }
+        var types = new FileExtensionContentTypeProvider();
+        types.Mappings[".dmg"] = "application/x-apple-diskimage";
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = new PhysicalFileProvider(dir),
+            RequestPath = "/downloads",
+            ContentTypeProvider = types,
+            // latest.json changes with every release; an archive keeps its content under its versioned name.
+            OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl =
+                ctx.File.Name == "latest.json" ? "no-cache" : "public, max-age=86400",
+        });
+    }
+
+    /// <summary>
     /// The Svelte app is embedded into the assembly at build time (see SixthSense.csproj), together with the public
-    /// website (home.html). With <paramref name="website"/> (hosted), signed-out visitors to / get the website.
+    /// website (home.html, download.html). With <paramref name="website"/> (hosted), signed-out visitors to / get the
+    /// website, and everyone gets the download page at /download.
     /// </summary>
     private static void MapSpa(WebApplication app, bool website)
     {
@@ -152,11 +183,18 @@ public static class AppFactory
             });
         }
 
+        if (website && provider.GetFileInfo("download.html").Exists)
+        {
+            app.MapMethods("/download", [HttpMethods.Get, HttpMethods.Head], () =>
+                Results.Stream(provider.GetFileInfo("download.html").CreateReadStream(), "text/html; charset=utf-8"));
+        }
+
         app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = provider });
         app.UseStaticFiles(new StaticFileOptions { FileProvider = provider });
         app.MapFallback(async context =>
         {
-            if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/mcp"))
+            if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/mcp")
+                || context.Request.Path.StartsWithSegments("/downloads"))
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;

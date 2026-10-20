@@ -66,7 +66,7 @@ h1.in em::after, html:not(.js) h1 em::after { transform: none; }
 h2 { margin: 0; font-size: clamp(34px, 4.2vw, 54px); line-height: 1.04; letter-spacing: -.038em; font-weight: 680; text-wrap: balance; }
 .copy h2 { margin-bottom: 24px; }
 .copy p { max-width: 46ch; margin: 0 0 14px; font-size: 17px; line-height: 1.65; color: var(--ink-2); }
-.copy p a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.copy p a, .points a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .points { list-style: none; margin: 28px 0 0; padding: 22px 0 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; max-width: 46ch; }
 .points li { display: flex; gap: 12px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
 .points li::before { content: ''; flex-shrink: 0; width: 5px; height: 5px; margin-top: .6em; border-radius: 50%; background: var(--muted); }
@@ -79,6 +79,40 @@ h2 { margin: 0; font-size: clamp(34px, 4.2vw, 54px); line-height: 1.04; letter-s
 [data-demo="import"], [data-demo="activity"] { min-height: 428px; }
 [data-demo="topics"] { min-height: 440px; }
 [data-demo="ask"], [data-demo="agents"] { min-height: 460px; }
+
+/* ---------- download page: what the folder does, setup steps, downloads, command line, questions */
+.facts { list-style: none; width: 100%; max-width: 1040px; margin: clamp(56px, 9vh, 88px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 40px; text-align: left; }
+.facts li { display: flex; flex-direction: column; gap: 6px; padding-top: 18px; border-top: 1px solid var(--border); }
+.facts strong { font-size: 16px; letter-spacing: -.01em; }
+.facts span { font-size: 15px; line-height: 1.55; color: var(--ink-2); }
+#folder { padding-top: clamp(130px, 20vh, 220px); }
+.copy code, .steps code, .cmds code, .faq code, .aside code { font-family: var(--mono); font-size: .86em; padding: 1px 6px; border-radius: 6px; background: var(--panel-2); }
+
+.setup, .downloads, .faq { max-width: var(--max); margin: 0 auto; padding: clamp(150px, 24vh, 240px) 24px 0; }
+.setup > h2, .downloads > h2, .faq > h2 { text-align: center; }
+.section-lede { margin: 18px 0 0; text-align: center; font-size: 17px; color: var(--muted); }
+.steps { list-style: none; margin: 48px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; counter-reset: step; }
+.steps li { display: flex; flex-direction: column; gap: 10px; padding: 22px 22px 24px; background: var(--panel); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-sm); }
+.steps .n { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 6px; border-radius: 50%; font-weight: 650; font-size: 14px; color: var(--accent-lo); background: color-mix(in oklab, var(--accent) 12%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 30%, transparent); }
+.steps strong { font-size: 17px; letter-spacing: -.015em; }
+.steps p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--ink-2); }
+.aside { max-width: 680px; margin: 36px auto 0; text-align: center; font-size: 15.5px; line-height: 1.6; color: var(--ink-2); text-wrap: balance; }
+.aside a, .faq a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.downloads > div { margin-top: 28px; }
+
+.cli { padding-top: clamp(150px, 24vh, 240px); }
+.cmds { margin: 26px 0 0; padding: 22px 0 0; border-top: 1px solid var(--border); display: grid; gap: 4px; max-width: 52ch; }
+.cmds dt { font-size: 15px; }
+.cmds dt code { background: none; padding: 0; }
+.cmds dd { margin: 0 0 12px; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+
+.qs { max-width: 780px; margin: 44px auto 0; border-top: 1px solid var(--border); }
+.qs details { border-bottom: 1px solid var(--border); }
+.qs summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 4px; font-size: 17.5px; font-weight: 600; letter-spacing: -.012em; cursor: pointer; list-style: none; }
+.qs summary::-webkit-details-marker { display: none; }
+.qs summary::after { content: '+'; flex-shrink: 0; font-size: 22px; font-weight: 300; color: var(--muted); transition: transform .3s var(--ease); }
+.qs details[open] summary::after { transform: rotate(45deg); }
+.qs details p { max-width: 64ch; margin: -6px 4px 24px; font-size: 16px; line-height: 1.65; color: var(--ink-2); }
 
 /* ---------- uses */
 .uses { padding: clamp(150px, 24vh, 260px) 0 0; text-align: center; }
@@ -125,6 +159,7 @@ h2 { margin: 0; font-size: clamp(34px, 4.2vw, 54px); line-height: 1.04; letter-s
 /* ---------- tablets and phones */
 @media (max-width: 960px) {
   .chapter, .chapter.flip { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chapter.flip .copy { order: 0; }
   .copy p, .points { max-width: 60ch; }
 }
@@ -145,4 +180,8 @@ h2 { margin: 0; font-size: clamp(34px, 4.2vw, 54px); line-height: 1.04; letter-s
   .copy p { font-size: 16.5px; }
   .marquee li { padding: 8px 16px; font-size: 14px; }
   .footer-inner { padding-left: 20px; padding-right: 20px; }
+  .facts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .setup, .downloads, .faq { padding-left: 16px; padding-right: 16px; }
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .qs summary { font-size: 16.5px; padding: 18px 2px; }
 }
