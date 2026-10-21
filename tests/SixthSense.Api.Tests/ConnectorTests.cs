@@ -300,6 +300,51 @@ public sealed class ConnectorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Agents_call_microsoft_graph_directly_with_the_connection()
+    {
+        Assert.Contains("isn't connected", await CallTool("microsoft_graph_get", new { path = "me" }));
+        await ConnectAsync();
+        Assert.Contains("Direct API: Microsoft Graph v1.0", await CallTool("list_connections", new { }));
+
+        var json = await CallTool("microsoft_graph_get", new { path = "/me/mailFolders/inbox/messages?$filter=isRead eq false&$select=subject,isRead" });
+        var page = JsonNode.Parse(json)!;
+        Assert.Equal("Q3 budget review", page["value"]![0]!["subject"]!.GetValue<string>());
+        Assert.Null(page["@odata.context"]);
+        Assert.Null(page["value"]![0]!["@odata.etag"]);
+        Assert.Equal("me/mailFolders/inbox/messages?$skip=1", page["@odata.nextLink"]!.GetValue<string>());
+        Assert.Contains("/me/mailFolders/inbox/messages?$filter=isRead eq false&$select=subject,isRead", _microsoft.GraphRequests);
+        Assert.Equal("outlook.body-content-type=\"text\", outlook.timezone=\"UTC\" | ", _microsoft.GraphHeaders[^1]);
+
+        // The nextLink goes back in as the path, absolute or relative; versions and leading slashes are fine too.
+        await CallTool("microsoft_graph_get", new { path = page["@odata.nextLink"]!.GetValue<string>() });
+        await CallTool("microsoft_graph_get", new { path = $"{FakeMicrosoft.Graph}/me/mailFolders/inbox/messages?$skip=1" });
+        Assert.Equal(2, _microsoft.GraphRequests.Count(r => r == "/me/mailFolders/inbox/messages?$skip=1"));
+        Assert.Contains("Ada Lovelace", await CallTool("microsoft_graph_get", new { path = "v1.0/me" }));
+
+        Assert.Equal("42", await CallTool("microsoft_graph_get", new { path = "users/$count" }));
+        Assert.EndsWith("| eventual", _microsoft.GraphHeaders[^1]);
+        Assert.Contains("Binary content", await CallTool("microsoft_graph_get", new { path = "drives/drive-1/items/file-1/content" }));
+        _microsoft.MailBody = new string('x', 3000);
+        var cut = await CallTool("microsoft_graph_get", new { path = "me/messages/msg-1", maxChars = 1000 });
+        Assert.Contains("cut at 1,000 of ", cut);
+
+        // Graph's own errors come back as they are; the token never leaves Graph.
+        _microsoft.Forbidden.Add("/me/contacts");
+        Assert.Contains("No permission (Access is denied.)", await CallTool("microsoft_graph_get", new { path = "me/contacts" }));
+        foreach (var evil in new[] { "https://evil.test/steal", "//evil.test/steal", "me/../../oauth2/token", "me\\..\\x", "" })
+            Assert.DoesNotContain("Ada", await CallTool("microsoft_graph_get", new { path = evil }));
+        Assert.Empty(_microsoft.ElsewhereRequests);
+        Assert.DoesNotContain(_microsoft.GraphRequests, r => r.Contains("oauth2") || r.Contains('\\'));
+
+        // REST, for agents without MCP.
+        var rest = await _app.Get("/api/v1/connectors/microsoft/api?path=" + Uri.EscapeDataString("me?$select=displayName"), bearer: _key);
+        rest.EnsureSuccessStatusCode();
+        Assert.Equal("application/json", rest.Content.Headers.ContentType!.MediaType);
+        Assert.Contains("Ada Lovelace", await rest.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await _app.Get("/api/v1/connectors/microsoft/api?path=" + Uri.EscapeDataString("https://evil.test/"), bearer: _key)).StatusCode);
+    }
+
+    [Fact]
     public async Task Cursors_only_follow_links_into_graph()
     {
         await ConnectAsync();

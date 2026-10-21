@@ -53,6 +53,12 @@ curl -s -G "${AUTH[@]}" "$SS/connectors/item" --data-urlencode "ref=microsoft:ma
 curl -s "${AUTH[@]}" "$SS/connectors/save" -H 'Content-Type: application/json' -d '{"refs":["microsoft:mail:AAMk…"],"folderPath":null}'
 ```
 
+Anything else in Microsoft 365 the user granted (filtered mail queries, folders, calendars, OneNote sections, To Do lists, profile): call Microsoft Graph v1.0 directly, read-only, as the user. JSON comes back; use `$select`/`$top`, and pass `@odata.nextLink` back as the next `path`.
+
+```bash
+curl -s -G "${AUTH[@]}" "$SS/connectors/microsoft/api" --data-urlencode 'path=me/mailFolders/inbox/messages?$filter=isRead eq false&$select=subject,from,receivedDateTime&$top=10'
+```
+
 Plain keywords work for every account. Work and school mailboxes also understand Outlook syntax (`from:bob`, `subject:budget`, `hasattachments:yes`); personal Outlook.com mailboxes may ignore it, so fall back to plain words if it finds nothing.
 
 ## Guidelines

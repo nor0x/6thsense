@@ -8,7 +8,10 @@ namespace SixthSense.Core.Connectors;
 
 /// <param name="Configured">The server has an app registration for it, so users can connect.</param>
 /// <param name="Connection">The current user's connection, if any.</param>
-public sealed record ConnectorStatus(string Id, string Name, string Description, bool Configured, IReadOnlyList<ConnectorSource> Sources, Connection? Connection);
+/// <param name="Api">The service's own API agents can call directly (<see cref="IApiConnector"/>), if any.</param>
+/// <param name="ApiPermissions">What those calls can reach.</param>
+public sealed record ConnectorStatus(string Id, string Name, string Description, bool Configured, IReadOnlyList<ConnectorSource> Sources, Connection? Connection,
+    string? Api = null, string? ApiPermissions = null);
 
 public sealed record SaveResult(string Ref, Guid? NoteId, string? Title, string? Error, bool Updated = false);
 
@@ -36,7 +39,8 @@ public sealed class ConnectorService(
     public IReadOnlyList<ConnectorStatus> List(string userKey)
     {
         var mine = connections.List(userKey).ToDictionary(c => c.Connector);
-        return _connectors.Select(c => new ConnectorStatus(c.Id, c.Name, c.Description, c.IsConfigured, c.Sources, mine.GetValueOrDefault(c.Id))).ToList();
+        return _connectors.Select(c => new ConnectorStatus(c.Id, c.Name, c.Description, c.IsConfigured, c.Sources, mine.GetValueOrDefault(c.Id),
+            (c as IApiConnector)?.ApiName, (c as IApiConnector)?.ApiPermissions)).ToList();
     }
 
     public Connection? GetConnection(string userKey, string connectorId) => connections.Get(userKey, connectorId)?.Connection;
@@ -150,6 +154,15 @@ public sealed class ConnectorService(
             log.LogWarning(e, "Saving {Ref} failed", itemRef);
             return new SaveResult(itemRef, null, null, $"Download failed: {e.Message}");
         }
+    }
+
+    /// <summary>A read-only call to the service's own API as the user (see <see cref="IApiConnector"/>).</summary>
+    public Task<ApiResponse> ApiGetAsync(string userKey, string connectorId, string path, int maxChars, CancellationToken ct)
+    {
+        var c = Require(connectorId);
+        if (c is not IApiConnector api) throw new ConnectorException(ConnectorErrorKind.BadRequest, $"{c.Name} can't be called directly.");
+        if (string.IsNullOrWhiteSpace(path)) throw new ConnectorException(ConnectorErrorKind.BadRequest, "Give a path, e.g. 'me/messages?$top=5'.");
+        return api.ApiGetAsync(Session(userKey, c), path, Math.Clamp(maxChars, 1000, 200_000), ct);
     }
 
     /// <summary>Fetches a saved note's item again and replaces the note's text with the current version.</summary>
