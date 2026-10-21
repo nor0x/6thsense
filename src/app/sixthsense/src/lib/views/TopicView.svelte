@@ -2,7 +2,10 @@
   import { untrack } from 'svelte'
   import { hierarchy, pack, type HierarchyCircularNode } from 'd3-hierarchy'
   import { api, type TopicTreeNode } from '../api'
-  import { app, topicColor } from '../state.svelte'
+  import { app, topicHue } from '../state.svelte'
+  import { glassId, glassRim } from '../glass'
+  import { Camera } from '../camera.svelte'
+  import GlassDefs from '../components/GlassDefs.svelte'
 
   interface Datum { key: string; name: string; summary: string; topicId: string | null; noteId: string | null; locked: boolean; children?: Datum[]; value?: number }
   type PNode = HierarchyCircularNode<Datum>
@@ -14,14 +17,9 @@
   const MAX_VIEW = SIZE * 4
   let data = $state<TopicTreeNode | null>(null)
   let focusKey = $state<string>('root')
-  let view = $state<[number, number, number]>([SIZE / 2, SIZE / 2, SIZE])
   let hovered = $state<PNode | null>(null)
-  let frame = 0
-  let svg: SVGSVGElement | undefined = $state()
-  let dragged = false
-  let panning = $state(false)
-  const pointers = new Map<number, { x: number; y: number }>()
-  let gesture: { x: number; y: number; dist: number; moved: number } | null = null
+  const camera = new Camera({ min: MIN_VIEW, max: MAX_VIEW }, () => syncFocus())
+  camera.view = [SIZE / 2, SIZE / 2, SIZE]
 
   $effect(() => {
     void app.revision
@@ -54,7 +52,7 @@
   const nodes = $derived(root ? root.descendants() : [])
   const focus = $derived(nodes.find(n => n.data.key === focusKey) ?? root)
   const breadcrumb = $derived(focus ? focus.ancestors().reverse() : [])
-  const k = $derived(SIZE / view[2])
+  const k = $derived(SIZE / camera.view[2])
 
   // When data (re)loads, snap the camera to the focused node (or the root if it disappeared).
   $effect(() => {
@@ -65,25 +63,27 @@
 
   function zoomTo(node: PNode, animate = true) {
     focusKey = node.data.key
-    const target: [number, number, number] = [node.x, node.y, node.r * 2.1]
-    cancelAnimationFrame(frame)
-    if (!animate) { view = target; return }
-    const start = [...view] as [number, number, number]
-    const t0 = performance.now()
-    const step = (now: number) => {
-      const t = Math.min(1, (now - t0) / 450)
-      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-      view = [0, 1, 2].map(i => start[i] + (target[i] - start[i]) * e) as [number, number, number]
-      if (t < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
+    camera.moveTo([node.x, node.y, node.r * 2.1], animate)
   }
 
-  function color(n: PNode) {
+  // ---- glass orbs: the app's coloured glass (sheen top left, light caught at the rim, a translucent body), in each topic's hue
+
+  /** Every circle takes the hue of its top-level topic; notes outside any topic are grey. */
+  function hueOf(n: PNode): number | null {
     let topic: PNode | null = n
     while (topic && topic.depth > 1) topic = topic.parent
-    return topic && topic.depth === 1 ? topicColor(topic.data.topicId ?? topic.data.key) : 'var(--muted)'
+    return topic && topic.depth === 1 ? topicHue(topic.data.topicId ?? topic.data.key) : null
   }
+
+  const uid = $props.id()
+  const hues = $derived([...new Set(nodes.filter(n => n.depth > 0).map(hueOf))])
+  const dark = $derived(app.resolvedTheme === 'dark')
+
+  const rim = (n: PNode) => glassRim(hueOf(n), dark)
+  const selected = (n: PNode) => !!n.data.noteId && n.data.noteId === app.selectedNoteId
+  const highlighted = (n: PNode) => !!n.data.noteId && app.highlightedNoteIds.has(n.data.noteId)
+  /** Outline width in screen pixels, whatever the zoom. */
+  const outline = (n: PNode) => (selected(n) ? 2.5 : highlighted(n) ? 1.5 : 1) / px
 
   function onClick(n: PNode) {
     if (n.data.noteId) app.openNote(n.data.noteId)
@@ -106,9 +106,29 @@
   let stageW = $state(0)
   let stageH = $state(0)
   /** Screen pixels per SVG unit (the viewBox is fitted with "meet"). */
-  const px = $derived(Math.min(stageW, stageH) / view[2] || 1)
+  const px = $derived(Math.min(stageW, stageH) / camera.view[2] || 1)
 
   const fontPx = (n: PNode) => (n.data.noteId ? NOTE_PX : TOPIC_PX)
+  const fontWeight = (n: PNode) => (n.data.noteId ? 500 : 620)
+
+  let measure: CanvasRenderingContext2D | null = null
+  let fontFamily = ''
+  /** Rendered text width in screen pixels, to size the label pills. */
+  function textWidth(text: string, n: PNode) {
+    measure ??= document.createElement('canvas').getContext('2d')
+    if (!measure) return text.length * fontPx(n) * 0.56
+    fontFamily ||= getComputedStyle(document.body).fontFamily
+    measure.font = `${fontWeight(n)} ${fontPx(n)}px ${fontFamily}`
+    return measure.measureText(text).width
+  }
+
+  /** The frosted pill behind a label, in SVG units. */
+  function pill(n: PNode, lines: string[]) {
+    const fs = fontPx(n)
+    const w = (Math.max(...lines.map(l => textWidth(l, n))) + fs * 1.4) / px
+    const h = (lines.length * 1.2 + 0.75) * fs / px
+    return { x: n.x - w / 2, y: n.y - h / 2, w, h, rx: Math.min(h / 2, (fs * 1.05) / px) }
+  }
 
   /** The name wrapped onto at most two lines that fit inside the circle, or none if it's too small to label. */
   function labelLines(n: PNode): string[] {
@@ -125,87 +145,13 @@
     return rest && n.r * px > fs * 2.2 ? [first, cut(rest)] : [rest ? cut(n.data.name) : first]
   }
 
-  // ---- free pan / zoom (wheel, drag, pinch) ----
-
-  /** Client pixel → SVG units, honouring preserveAspectRatio="xMidYMid meet". */
-  function toSvg(clientX: number, clientY: number) {
-    const rect = svg!.getBoundingClientRect()
-    const scale = Math.min(rect.width, rect.height) / view[2]
-    return { x: view[0] + (clientX - rect.left - rect.width / 2) / scale, y: view[1] + (clientY - rect.top - rect.height / 2) / scale, scale }
-  }
-
-  /** Zoom by factor around a client point (the point stays under the cursor / fingers). */
-  function zoomAt(clientX: number, clientY: number, factor: number) {
-    const p = toSvg(clientX, clientY)
-    const size = Math.min(MAX_VIEW, Math.max(MIN_VIEW, view[2] / factor))
-    const f = size / view[2]
-    view = [p.x + (view[0] - p.x) * f, p.y + (view[1] - p.y) * f, size]
-  }
-
-  function panBy(dx: number, dy: number) {
-    const { scale } = toSvg(0, 0)
-    view = [view[0] - dx / scale, view[1] - dy / scale, view[2]]
-  }
-
   /** After free navigation, the breadcrumb follows the deepest opened topic under the view centre. */
   function syncFocus() {
     let best = root
     for (const n of nodes) {
-      if (n.depth > (best?.depth ?? 0) && isOpen(n) && Math.hypot(n.x - view[0], n.y - view[1]) < n.r) best = n
+      if (n.depth > (best?.depth ?? 0) && isOpen(n) && Math.hypot(n.x - camera.view[0], n.y - camera.view[1]) < n.r) best = n
     }
     if (best && best.data.key !== focusKey) focusKey = best.data.key
-  }
-
-  function onWheel(e: WheelEvent) {
-    e.preventDefault()
-    cancelAnimationFrame(frame)
-    // Trackpad pinch arrives as ctrl+wheel; plain two-finger scroll pans.
-    if (e.ctrlKey || e.deltaMode !== 0 || Math.abs(e.deltaX) < 1 && Math.abs(e.deltaY) >= 50) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)))
-    else panBy(-e.deltaX, -e.deltaY)
-    syncFocus()
-  }
-
-  function gestureState() {
-    const ps = [...pointers.values()]
-    const x = ps.reduce((s, p) => s + p.x, 0) / ps.length
-    const y = ps.reduce((s, p) => s + p.y, 0) / ps.length
-    const dist = ps.length > 1 ? Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) : 0
-    return { x, y, dist }
-  }
-
-  function onPointerDown(e: PointerEvent) {
-    if (e.button !== 0 && e.pointerType === 'mouse') return
-    cancelAnimationFrame(frame)
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    gesture = { ...gestureState(), moved: gesture?.moved ?? 0 }
-    if (pointers.size === 1) dragged = false
-  }
-
-  function onPointerMove(e: PointerEvent) {
-    if (!pointers.has(e.pointerId) || !gesture) return
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    const next = gestureState()
-    gesture.moved += Math.hypot(next.x - gesture.x, next.y - gesture.y)
-    if (gesture.moved > 4 || pointers.size > 1) {
-      if (!dragged) svg?.setPointerCapture(e.pointerId)
-      dragged = true
-      panning = true
-      panBy(next.x - gesture.x, next.y - gesture.y)
-      if (pointers.size > 1 && gesture.dist > 0) zoomAt(next.x, next.y, next.dist / gesture.dist)
-      syncFocus()
-    }
-    gesture = { ...next, moved: gesture.moved }
-  }
-
-  function onPointerUp(e: PointerEvent) {
-    pointers.delete(e.pointerId)
-    if (!pointers.size) panning = false
-    gesture = pointers.size ? { ...gestureState(), moved: gesture?.moved ?? 0 } : null
-  }
-
-  /** A drag or pinch shouldn't also count as a click on the circle under it. */
-  function onClickCapture(e: MouseEvent) {
-    if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false }
   }
 
   async function renameFocused() {
@@ -216,8 +162,6 @@
     await api.updateTopic(f.data.topicId, { name })
     await app.refresh()
   }
-
-  const vb = $derived(`${view[0] - view[2] / 2} ${view[1] - view[2] / 2} ${view[2]} ${view[2]}`)
 </script>
 
 <section class="topics">
@@ -236,29 +180,32 @@
   <div class="stage" bind:clientWidth={stageW} bind:clientHeight={stageH}>
     {#if root && root.children?.length}
       <svg
-        bind:this={svg}
-        viewBox={vb}
+        bind:this={camera.svg}
+        viewBox={camera.viewBox}
         preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label="Topic clusters"
-        class:dragging={panning}
-        onwheel={onWheel}
-        onpointerdown={onPointerDown}
-        onpointermove={onPointerMove}
-        onpointerup={onPointerUp}
-        onpointercancel={onPointerUp}
-        onclickcapture={onClickCapture}
+        class:dragging={camera.panning}
+        onwheel={camera.onwheel}
+        onpointerdown={camera.onpointerdown}
+        onpointermove={camera.onpointermove}
+        onpointerup={camera.onpointerup}
+        onpointercancel={camera.onpointerup}
+        onclickcapture={camera.onclickcapture}
       >
+        <defs><GlassDefs {uid} {hues} {dark} /></defs>
         {#each nodes as n (n.data.key)}
           {#if n.depth > 0}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <circle
               cx={n.x} cy={n.y} r={n.r}
+              fill="url(#{glassId(uid, n.data.noteId ? 'bead' : 'bubble', hueOf(n))})"
               class:leaf={!!n.data.noteId}
-              class:selected={n.data.noteId === app.selectedNoteId}
-              class:highlight={!!n.data.noteId && app.highlightedNoteIds.has(n.data.noteId)}
-              style:--c={color(n)}
-              style:stroke-width={1.2 / k}
+              class:selected={selected(n)}
+              class:highlight={highlighted(n)}
+              style:--rim={rim(n)}
+              style:stroke-width={outline(n)}
+              style:--glow="{4 / px}px"
               onclick={e => { e.stopPropagation(); onClick(n) }}
               onmouseenter={() => (hovered = n)}
               onmouseleave={() => (hovered = null)}
@@ -268,11 +215,15 @@
         {#each nodes as n (n.data.key)}
           {@const lines = n.depth > 0 ? labelLines(n) : []}
           {#if lines.length}
-            <text x={n.x} y={n.y} font-size={fontPx(n) / px} class:topic={!n.data.noteId}>
-              {#each lines as line, i}
-                <tspan x={n.x} dy={i === 0 ? `${-(lines.length - 1) * 0.6}em` : '1.2em'}>{line}</tspan>
-              {/each}
-            </text>
+            {@const p = pill(n, lines)}
+            <g class="label" class:topic={!n.data.noteId}>
+              <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={p.rx} style:stroke-width={1 / px} />
+              <text x={n.x} y={n.y} font-size={fontPx(n) / px} font-weight={fontWeight(n)}>
+                {#each lines as line, i}
+                  <tspan x={n.x} dy={i === 0 ? `${-(lines.length - 1) * 0.6}em` : '1.2em'}>{line}</tspan>
+                {/each}
+              </text>
+            </g>
           {/if}
         {/each}
       </svg>
@@ -306,14 +257,20 @@
   .stage { flex: 1; position: relative; min-height: 0; }
   svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; cursor: grab; }
   svg.dragging, svg.dragging circle { cursor: grabbing; }
-  circle { fill: var(--c); fill-opacity: .12; stroke: var(--c); stroke-opacity: .7; cursor: pointer; transition: fill-opacity .15s; }
-  circle:hover { fill-opacity: .22; }
-  circle.leaf { fill-opacity: .45; stroke: none; }
-  circle.leaf:hover, circle.selected { fill-opacity: .9; }
-  circle.selected { stroke: var(--text); stroke-opacity: 1; }
-  circle.leaf.highlight { fill-opacity: .95; stroke: var(--text); stroke-opacity: 1; stroke-width: 3px !important; }
-  text { text-anchor: middle; dominant-baseline: middle; pointer-events: none; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: .2em; stroke-linejoin: round; }
-  text.topic { font-weight: 650; }
+  /* Topics are glass bubbles, notes glass beads inside them (fills: the gradients in <defs>). */
+  circle { stroke: var(--rim); fill-opacity: .9; cursor: pointer; transition: fill-opacity .15s, stroke .15s; }
+  circle:hover { fill-opacity: 1; }
+  circle.leaf { stroke: none; fill-opacity: .62; }
+  circle.leaf:hover { fill-opacity: 1; }
+  /* Cited by the latest answer: a plain ring. The open note: the app's blue glass, glowing. */
+  circle.leaf.highlight { fill-opacity: 1; stroke: var(--text); }
+  circle.leaf.selected { fill-opacity: 1; stroke: var(--accent); filter: drop-shadow(0 0 var(--glow) var(--accent-glow)); }
+  /* Labels sit on frosted pills, like the app's buttons, so they read on any hue. */
+  .label { pointer-events: none; }
+  .label rect { fill: var(--panel); fill-opacity: .82; stroke: var(--border); }
+  .label.topic rect { fill-opacity: .9; }
+  text { text-anchor: middle; dominant-baseline: middle; fill: var(--text); }
+  .label:not(.topic) text { fill-opacity: .85; }
   .info { position: absolute; left: 16px; bottom: 16px; max-width: 360px; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 12px 16px; box-shadow: var(--shadow-md); font-size: 13px; }
   .info p { margin: 6px 0 0; color: var(--muted); }
 

@@ -38,6 +38,7 @@
   --radius: 12px;
   --pill: 999px;
   --mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, monospace;
+  --serif: 'Iowan Old Style', Charter, 'Bitstream Charter', 'Source Serif 4', 'Source Serif Pro', Cambria, Georgia, 'Noto Serif', 'DejaVu Serif', serif;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.5;
@@ -94,7 +95,7 @@ body { background: var(--bg); overflow: hidden; }
 
 :focus-visible { outline: 1.5px solid var(--accent); outline-offset: 2px; }
 
-button {
+button, .button {
   font: inherit;
   color: inherit;
   background: var(--panel);
@@ -105,10 +106,10 @@ button {
   box-shadow: var(--shadow-sm);
   transition: box-shadow .15s, background .12s, border-color .12s, transform .15s;
 }
-button:hover { box-shadow: var(--shadow-md); }
-button:active { transform: translateY(.5px); }
+button:hover, .button:hover { box-shadow: var(--shadow-md); }
+button:active, .button:active { transform: translateY(.5px); }
 /* Primary: a pill of coloured glass — sheen on top, light caught at the bottom, a translucent blue body. */
-button.primary {
+.button.primary, button.primary {
   color: #fff;
   font-weight: 550;
   border-color: color-mix(in oklab, var(--accent-lo) 70%, transparent);
@@ -123,20 +124,20 @@ button.primary {
     0 1px 2px var(--glass-contact),
     0 3px 12px var(--accent-glow);
 }
-button.primary:hover {
+button.primary:hover, .button.primary:hover {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / .55),
     inset 0 -2px 4px color-mix(in oklab, var(--accent-lo) 35%, transparent),
     0 1px 2px var(--glass-contact),
     0 5px 20px var(--accent-glow);
 }
-button.primary:active {
+button.primary:active, .button.primary:active {
   box-shadow:
     inset 0 1px 2px color-mix(in oklab, var(--accent-lo) 50%, transparent),
     0 1px 4px var(--accent-glow);
 }
-button.ghost { background: transparent; border-color: transparent; box-shadow: none; }
-button.ghost:hover { background: var(--panel-2); box-shadow: none; }
+button.ghost, .button.ghost { background: transparent; border-color: transparent; box-shadow: none; }
+button.ghost:hover, .button.ghost:hover { background: var(--panel-2); box-shadow: none; }
 button:disabled { opacity: .4; cursor: default; box-shadow: none; }
 
 input, textarea, select {

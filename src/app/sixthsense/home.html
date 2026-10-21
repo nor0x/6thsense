@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>SixthSense: your knowledge, any model</title>
+    <meta name="description" content="SixthSense is a private home for your notes, documents and photos. Claude, ChatGPT, Cursor and the other AI tools you use can look things up in it, so you never have to explain yourself twice." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://6thsen.se/" />
+    <meta property="og:title" content="SixthSense: your knowledge, any model" />
+    <meta property="og:description" content="A private home for what you know, that every AI you use can read from." />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <script>
+      try { const t = localStorage.getItem('sixthsense.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t } catch {}
+      // App links (#/view/note) belong to the app: send them through sign-in.
+      if (location.hash.startsWith('#/')) location.replace('/login' + location.hash)
+      document.documentElement.classList.add('js')
+    </script>
+  </head>
+  <body>
+    <header class="nav" data-nav>
+      <div class="nav-inner">
+        <a class="brand" href="/" aria-label="SixthSense, home"><span class="logo-slot" data-logo="28"></span><span>SixthSense</span></a>
+        <nav class="links" aria-label="Sections">
+          <a href="#how">How it works</a>
+          <a href="#connect">Your AI tools</a>
+          <a href="#privacy">Privacy</a>
+          <a href="/download">Download</a>
+        </nav>
+        <div class="nav-cta">
+          <a class="button ghost" href="/login">Sign in</a>
+          <a class="button primary" href="/login">Get started</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow" data-reveal><span class="orb"></span>Your knowledge. Any model.</p>
+        <h1 data-reveal style="--d: 80ms">Tell it once.<br /><em>Every AI</em> remembers.</h1>
+        <p class="lede" data-reveal style="--d: 160ms">
+          SixthSense is a private home for your notes, documents and photos. Claude, ChatGPT, Cursor and the other
+          AI tools you use can look things up in it, so you stop re-explaining your projects, preferences and history in every chat.
+        </p>
+        <div class="actions" data-reveal style="--d: 240ms">
+          <a class="button primary large" href="/login">Get started</a>
+          <a class="button large" href="#how">See how it works</a>
+        </div>
+        <p class="fine" data-reveal style="--d: 300ms">Sign in with a link by email. No password.</p>
+        <div class="hero-demo" data-reveal style="--d: 380ms">
+          <div data-demo="hero" role="img" aria-label="Notes, documents, photos and web pages flow into SixthSense, and from there to Claude, ChatGPT, Cursor and your own agents."></div>
+        </div>
+      </section>
+
+      <section class="statement" id="why" aria-label="Why SixthSense">
+        <p data-words>
+          Every new chat starts from zero. You explain your project, your team, the way you like things done.
+          Then you switch apps, and explain it all again.
+        </p>
+        <p class="answer" data-reveal>SixthSense keeps what you know in one place, and lets every assistant read&nbsp;from&nbsp;it.</p>
+      </section>
+
+      <section class="chapters" id="how" aria-label="How it works">
+        <article class="chapter" id="collect">
+          <div class="copy" data-reveal>
+            <p class="kicker"><span class="orb"></span>01 &middot; Collect</p>
+            <h2>Bring in anything</h2>
+            <p>Write a note, or drop in what you already have: PDFs, Word documents, slides, spreadsheets, web pages, even a photo of a whiteboard.</p>
+            <p>SixthSense reads every file, makes it searchable and files it under the right topic. No folders to keep tidy, though you can still put a note wherever you like.</p>
+            <ul class="points">
+              <li>Photos and scans are read too, so the words in them can be found</li>
+              <li><span>On Windows and Mac it&rsquo;s also <a href="/download">a folder on your computer</a>: drop a file in, and it finds its place</span></li>
+            </ul>
+          </div>
+          <div class="demo" data-reveal style="--d: 140ms">
+            <div data-demo="import" role="img" aria-label="Files are dropped into SixthSense: a travel PDF, a whiteboard photo and a training plan. Each one is read and filed into the matching topic, such as Travel, Project Atlas or Home and Health."></div>
+          </div>
+        </article>
+
+        <article class="chapter flip" id="organize">
+          <div class="copy" data-reveal>
+            <p class="kicker"><span class="orb"></span>02 &middot; Organize</p>
+            <h2>It sorts itself out</h2>
+            <p>Related notes gather into topics, and the topics reshape themselves as your knowledge grows. You never have to decide where something belongs.</p>
+            <p>Zoom through your topics, follow how the people, projects and places in your notes connect, or arrange notes by hand on a canvas.</p>
+          </div>
+          <div class="demo" data-reveal style="--d: 140ms">
+            <div data-demo="topics" role="img" aria-label="Notes shown as glass beads, grouped into topic bubbles for Work, Travel, Home and Health and Reading, then rearranged into a graph of the people, projects and places they mention."></div>
+          </div>
+        </article>
+
+        <article class="chapter" id="ask">
+          <div class="copy" data-reveal>
+            <p class="kicker"><span class="orb"></span>03 &middot; Ask</p>
+            <h2>Ask, and check the sources</h2>
+            <p>Ask a question in plain words. The answer is written from your own notes, with numbered sources you can open to see exactly where it came from.</p>
+            <p>Point it at one document to summarize it, or keep asking follow-ups. A good answer can be saved as a new note.</p>
+          </div>
+          <div class="demo" data-reveal style="--d: 140ms">
+            <div data-demo="ask" role="img" aria-label="A question about a project launch is typed into the Ask bar. The answer streams in with numbered citations, and the notes it came from are listed underneath."></div>
+          </div>
+        </article>
+
+        <article class="chapter flip" id="connect">
+          <div class="copy" data-reveal>
+            <p class="kicker"><span class="orb"></span>04 &middot; Connect</p>
+            <h2>Works with the AI you already use</h2>
+            <p>Connect Claude, ChatGPT, Cursor or any other app that supports MCP, the open standard for linking AI tools to your data.</p>
+            <p>Your assistant looks things up in SixthSense while you work together, and can save new notes for you. Switch tools whenever you like; your knowledge comes along.</p>
+            <p>Keep your <a href="https://agentskills.io">agent skills</a> here too: the instructions and scripts that teach an assistant how you like things done. Any assistant you connect can install them, so a new tool starts out knowing your way of working.</p>
+          </div>
+          <div class="demo" data-reveal style="--d: 140ms">
+            <div data-demo="agents" role="img" aria-label="Three AI assistants, Claude, ChatGPT and Cursor, each look up the same knowledge in SixthSense and answer with details from your notes."></div>
+          </div>
+        </article>
+
+        <article class="chapter" id="privacy">
+          <div class="copy" data-reveal>
+            <p class="kicker"><span class="orb"></span>05 &middot; Control</p>
+            <h2>Private, and yours to keep</h2>
+            <p>Only apps you hand a key to can reach your knowledge, and you can take a key back at any time. Activity shows every lookup an assistant made, and everything SixthSense sent to an AI model.</p>
+            <p>Export everything as Markdown whenever you want. Or run SixthSense on your own computer, where all of it lives in a single file you can copy and back up.</p>
+          </div>
+          <div class="demo" data-reveal style="--d: 140ms">
+            <div data-demo="activity" role="img" aria-label="The Activity log lists each lookup by Claude Desktop, Cursor and Claude Code, with the notes they read, next to a list of API keys that can be revoked."></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="uses" aria-labelledby="uses-title">
+        <h2 id="uses-title" data-reveal>Everything you&rsquo;d otherwise explain twice</h2>
+        <div class="marquee" data-reveal style="--d: 120ms">
+          <ul>
+            <li>How your team writes code</li><li>The plan for Project Atlas</li><li>Why you chose Postgres</li><li>Your writing style</li>
+            <li>Meeting notes</li><li>Your trip to Lisbon</li><li>Book highlights</li><li>Client preferences</li>
+          </ul>
+          <ul class="reverse">
+            <li>Recipes you&rsquo;ve perfected</li><li>Your running plan</li><li>Warranties and manuals</li><li>Whiteboard photos</li>
+            <li>Research papers</li><li>The school calendar</li><li>Decisions, and the reasons behind them</li><li>Your doctor&rsquo;s advice</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="cta" id="start">
+        <div class="cta-orb" data-reveal aria-hidden="true"><span class="logo-slot" data-logo="64"></span></div>
+        <h2 data-reveal style="--d: 80ms">Give your AI a sixth sense.</h2>
+        <p data-reveal style="--d: 140ms">Start with a few notes or a folder of documents. It gets more useful with everything you add.</p>
+        <div class="actions" data-reveal style="--d: 200ms">
+          <a class="button primary large" href="/login">Get started</a>
+        </div>
+        <p class="fine" data-reveal style="--d: 240ms">Sign in with your email. The same link creates your account.</p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <a class="brand" href="/" aria-label="SixthSense, home"><span class="logo-slot" data-logo="22"></span><span>SixthSense</span></a>
+        <span class="muted">Your knowledge. Any model.</span>
+        <span class="spacer"></span>
+        <a href="/download">Download</a>
+        <a href="/login">Sign in</a>
+        <span class="muted">&copy; 2026 6thsen.se</span>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/site/main.ts"></script>
+  </body>
+</html>

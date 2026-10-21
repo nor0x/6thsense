@@ -2,9 +2,13 @@ import { api, ApiError, auth, importFiles, type Guid, type Me, type NoteSummary,
 
 export type Theme = 'system' | 'light' | 'dark'
 const THEME_KEY = 'sixthsense.theme'
+const WELCOME_KEY = 'sixthsense.welcomeSeen'
 
-/** 'activity' (what agents did) and 'dev' (raw database contents) are reached from the sidebar footer, not the main views list. */
-export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'activity' | 'dev'
+/**
+ * 'activity' (what agents did) and 'dev' (raw database contents) are reached from the sidebar footer, 'skills' (the user's
+ * Agent Skills) from its own sidebar section; none of them are in the main views list.
+ */
+export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'skills' | 'activity' | 'dev'
 export const VIEWS: { id: ViewName; label: string; hint: string }[] = [
   { id: 'folders', label: 'Explorer', hint: 'Explorer tree that adapts to your topics' },
   { id: 'topics', label: 'Topics', hint: 'Nested topic clusters' },
@@ -27,6 +31,8 @@ class AppState {
   toast = $state<string | null>(null)
   /** True while dropped files are being uploaded and converted. */
   importing = $state(false)
+  /** The welcome / about tour; shown once on first use, reopened from the sidebar or Account. */
+  welcomeOpen = $state(false)
   /** Notes referenced by the latest answer; every view highlights them. */
   highlightedNoteIds = $state<Set<string>>(new Set())
   theme = $state<Theme>(readTheme())
@@ -49,6 +55,9 @@ class AppState {
     try {
       this.me = await api.me()
       this.needsLogin = false
+      // The website's sign-in buttons open /login; once signed in, the app lives at /.
+      if (location.pathname === '/login') history.replaceState(null, '', '/' + location.search + location.hash)
+      if (!welcomeSeen()) this.welcomeOpen = true
       await this.refresh()
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) this.needsLogin = true
@@ -160,6 +169,16 @@ class AppState {
     this.setTheme(this.theme === 'system' ? 'light' : this.theme === 'light' ? 'dark' : 'system')
   }
 
+  openWelcome() {
+    this.navOpen = false
+    this.welcomeOpen = true
+  }
+
+  closeWelcome() {
+    this.welcomeOpen = false
+    try { localStorage.setItem(WELCOME_KEY, '1') } catch { /* ignore */ }
+  }
+
   notify(message: string) {
     this.toast = message
     setTimeout(() => { if (this.toast === message) this.toast = null }, 4000)
@@ -167,7 +186,7 @@ class AppState {
 
   private readHash() {
     const [, view, note] = location.hash.split('/')
-    if (view === 'dev' || view === 'activity' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
+    if (view === 'dev' || view === 'activity' || view === 'skills' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
     this.selectedNoteId = note || null
   }
 
@@ -202,6 +221,10 @@ function readTheme(): Theme {
   } catch { return 'system' }
 }
 
+function welcomeSeen() {
+  try { return !!localStorage.getItem(WELCOME_KEY) } catch { return true }
+}
+
 function applyTheme(theme: Theme) {
   if (theme === 'system') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = theme
@@ -216,7 +239,8 @@ const TOPIC_HUES = [4, 24, 42, 88, 148, 172, 196, 216, 238, 266, 292, 328]
 const TOPIC_S = 58
 const TOPIC_L = 56
 
-function topicHue(id: string) {
+/** The topic's hue (0–360), for renderers that build their own shades of it (the glass orbs in Topics). */
+export function topicHue(id: string) {
   let h = 0
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
   return TOPIC_HUES[h % TOPIC_HUES.length]

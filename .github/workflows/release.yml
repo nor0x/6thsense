@@ -100,3 +100,65 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
+  # The download page (https://6thsen.se/download) links to these: the repository is private, so its releases aren't.
+  # They go to /downloads next to /wwwroot on MonsterASP (Hosted:DownloadsDir, set by deploy.yml), with latest.json
+  # listing them. Setup: docs/configuration.md#downloads.
+  downloads:
+    name: Publish downloads to the website
+    needs: [binaries, desktop-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloads
+          merge-multiple: true
+      - name: Write latest.json
+        run: |
+          for f in downloads/*; do
+            jq -n --arg file "${f#downloads/}" --argjson size "$(stat -c %s "$f")" --arg sha256 "$(sha256sum "$f" | cut -d' ' -f1)" \
+              '{file: $file, size: $size, sha256: $sha256}'
+          done | jq -n --arg tag "$GITHUB_REF_NAME" --arg published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: ($tag | ltrimstr("v")), published: $published, files: [inputs]}' > latest.json
+          cat latest.json
+
+      # Same SFTP client as deploy.yml; without its secrets (a fork, say) there's nowhere to publish to.
+      - name: Install SFTP client
+        id: sftp
+        env:
+          MONSTERASP_HOST: ${{ secrets.MONSTERASP_HOST }}
+        run: |
+          if [ -z "$MONSTERASP_HOST" ]; then
+            echo "::notice::MONSTERASP_HOST isn't set, so the downloads are only on the GitHub release."
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          sudo apt-get update && sudo apt-get install --yes lftp
+          cat > "$RUNNER_TEMP/sftp" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          host=${MONSTERASP_HOST//[$'\r\n']/}
+          user=${MONSTERASP_USERNAME//[$'\r\n']/}
+          export LFTP_PASSWORD=${MONSTERASP_PASSWORD//[$'\r\n']/}
+          lftp --norc -c "set cmd:fail-exit true; set sftp:auto-confirm true
+          open --user \"$user\" --env-password --port 22 \"sftp://$host\"
+          $1
+          bye"
+          EOF
+          chmod +x "$RUNNER_TEMP/sftp"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # The archives first, then the manifest that points to them, so the page never links to a half-uploaded file.
+      # Last, the previous release's archives are removed (--only-missing uploads nothing; --delete removes the rest).
+      - name: Upload
+        if: steps.sftp.outputs.enabled == 'true'
+        env:
+          MONSTERASP_HOST: ${{ secrets.MONSTERASP_HOST }}
+          MONSTERASP_USERNAME: ${{ secrets.MONSTERASP_USERNAME }}
+          MONSTERASP_PASSWORD: ${{ secrets.MONSTERASP_PASSWORD }}
+        run: |
+          sftp 'mkdir -p -f /downloads
+          mirror --reverse --no-perms --verbose=1 downloads /downloads
+          put latest.json -o /downloads/latest.json'
+          cp latest.json downloads/
+          sftp 'mirror --reverse --no-perms --only-missing --delete --verbose=1 downloads /downloads'

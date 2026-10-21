@@ -13,8 +13,8 @@ public sealed record SyncOp(SyncOpKind Kind, string Id, string? From, string? To
 /// Computes what to do on disk so the local folder matches the server tree. Pure: the platform engine
 /// scans placeholders into <see cref="LocalEntry"/>s, runs the ops in order and re-plans on the next change.
 /// Order: stale files go first, then folders parents-first, then files, then stale folders deepest-first.
-/// An item whose id changed on the server (user folders are identified by their path) but that is already at the
-/// right place on disk is <see cref="SyncOpKind.Rebind"/>-ed to the new id instead of being recreated.
+/// An item whose id changed on the server (user folders are identified by their path; files in Skills when a draft becomes a
+/// skill) but that is already at the right place on disk is <see cref="SyncOpKind.Rebind"/>-ed to the new id instead of being recreated.
 /// </summary>
 public static class ReconcilePlanner
 {
@@ -28,10 +28,15 @@ public static class ReconcilePlanner
         var current = new Dictionary<string, LocalEntry>();
         foreach (var e in local) current.TryAdd(e.Id, e); // duplicates (copied placeholders) are left alone
 
+        // A draft in Skills that became a skill keeps its paths but gets new ids: its files are rebound below, not deleted.
+        var skillPaths = server.Items.Where(i => !i.IsFolder && SyncIds.IsInSkill(i.Id))
+            .Select(i => server.RelativePath(i.Id)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         // 1. files the server no longer has
         foreach (var e in current.Values.Where(e => !e.IsFolder && !server.Contains(e.Id) && keep?.Contains(e.Id) != true).ToList())
         {
             if (!e.InSync) continue; // local edits of a deleted file: keep them rather than lose work
+            if (SyncIds.IsInSkill(e.Id) && skillPaths.Contains(e.RelativePath)) continue;
             ops.Add(new SyncOp(SyncOpKind.DeleteFile, e.Id, e.RelativePath, null, null));
             current.Remove(e.Id);
         }

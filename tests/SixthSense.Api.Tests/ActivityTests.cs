@@ -73,6 +73,19 @@ public sealed class ActivityTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Delete_note_removes_the_note()
+    {
+        await CallTool("remember", new { title = "Sourdough", content = "Feed the starter daily." });
+        await CallTool("delete_note", new { note = "Sourdough" });
+
+        var entry = (await Activity()).Items[0];
+        Assert.Equal("delete_note", entry.Name);
+        Assert.Equal("ok", entry.Status);
+        Assert.Single(entry.NoteIds);
+        Assert.Equal("[]", await (await _app.Get("/api/v1/notes", _cookie)).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Rest_calls_with_a_key_are_logged_but_sync_and_browser_calls_are_not()
     {
         Assert.Equal(HttpStatusCode.OK, (await _app.Get("/api/v1/search?q=starter", bearer: _key)).StatusCode);

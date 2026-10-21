@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Security.Claims;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
 using SixthSense.Core;
 using SixthSense.Core.Ingest;
 using SixthSense.Core.Storage;
@@ -49,7 +52,7 @@ public static class AppFactory
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 
-        builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<KnowledgeTools>().WithActivityLog();
+        builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<KnowledgeTools>().WithTools<SkillTools>().WithActivityLog();
 
         if (local)
         {
@@ -93,7 +96,8 @@ public static class AppFactory
             mcpEndpoint.RequireAuthorization();
         }
 
-        MapSpa(app);
+        if (!local) MapDownloads(app);
+        MapSpa(app, website: !local);
 
         if (local)
         {
@@ -109,8 +113,39 @@ public static class AppFactory
         return app;
     }
 
-    /// <summary>The Svelte app is embedded into the assembly at build time (see SixthSense.csproj).</summary>
-    private static void MapSpa(WebApplication app)
+    /// <summary>
+    /// /downloads serves the desktop and command-line builds that the release workflow uploads: archives with the version
+    /// in their name, and latest.json, which lists them for the download page. The folder is created if it's missing, so
+    /// the first upload is served without a restart.
+    /// </summary>
+    private static void MapDownloads(WebApplication app)
+    {
+        var dir = Path.GetFullPath(app.Services.GetRequiredService<IOptions<HostedOptions>>().Value.DownloadsDir);
+        try { Directory.CreateDirectory(dir); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            app.Logger.LogWarning("The downloads folder {Dir} can't be created ({Error}), so /downloads is not served.", dir, e.Message);
+            return;
+        }
+        var types = new FileExtensionContentTypeProvider();
+        types.Mappings[".dmg"] = "application/x-apple-diskimage";
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = new PhysicalFileProvider(dir),
+            RequestPath = "/downloads",
+            ContentTypeProvider = types,
+            // latest.json changes with every release; an archive keeps its content under its versioned name.
+            OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl =
+                ctx.File.Name == "latest.json" ? "no-cache" : "public, max-age=86400",
+        });
+    }
+
+    /// <summary>
+    /// The Svelte app is embedded into the assembly at build time (see SixthSense.csproj), together with the public
+    /// website (home.html, download.html). With <paramref name="website"/> (hosted), signed-out visitors to / get the
+    /// website, and everyone gets the download page at /download.
+    /// </summary>
+    private static void MapSpa(WebApplication app, bool website)
     {
         IFileProvider provider;
         try { provider = new ManifestEmbeddedFileProvider(Assembly.GetExecutingAssembly(), "spa"); }
@@ -125,11 +160,41 @@ public static class AppFactory
             return;
         }
 
+        if (website && provider.GetFileInfo("home.html").Exists)
+        {
+            app.Use(async (context, next) =>
+            {
+                if (context.Request.Path != "/")
+                {
+                    await next();
+                    return;
+                }
+                // / is the website or the app depending on the session cookie: never reuse one for the other.
+                context.Response.Headers.CacheControl = "no-cache";
+                context.Response.Headers.Vary = "Cookie";
+                if (!ServesWebsite(context.Request, context.User))
+                {
+                    await next();
+                    return;
+                }
+                context.Response.ContentType = "text/html; charset=utf-8";
+                await using var stream = provider.GetFileInfo("home.html").CreateReadStream();
+                await stream.CopyToAsync(context.Response.Body);
+            });
+        }
+
+        if (website && provider.GetFileInfo("download.html").Exists)
+        {
+            app.MapMethods("/download", [HttpMethods.Get, HttpMethods.Head], () =>
+                Results.Stream(provider.GetFileInfo("download.html").CreateReadStream(), "text/html; charset=utf-8"));
+        }
+
         app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = provider });
         app.UseStaticFiles(new StaticFileOptions { FileProvider = provider });
         app.MapFallback(async context =>
         {
-            if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/mcp"))
+            if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/mcp")
+                || context.Request.Path.StartsWithSegments("/downloads"))
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
@@ -139,6 +204,17 @@ public static class AppFactory
             await stream.CopyToAsync(context.Response.Body);
         });
     }
+
+    /// <summary>
+    /// Whether a request for / gets the website rather than the app: only signed-out page views. Sign-in links (?login=)
+    /// and the desktop app's sign-in (?desktop_port=) open the app, which shows the sign-in form; so does /login.
+    /// </summary>
+    internal static bool ServesWebsite(HttpRequest request, ClaimsPrincipal user) =>
+        (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
+        && request.Path == "/"
+        && user.Identity?.IsAuthenticated != true
+        && !request.Query.ContainsKey("login")
+        && !request.Query.ContainsKey("desktop_port");
 
     private static void OpenBrowser(string url)
     {

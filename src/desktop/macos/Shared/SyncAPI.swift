@@ -39,8 +39,15 @@ enum SyncIds {
     static let root = "root"
     static let inbox = "special:inbox"
     static let unsorted = "special:unsorted"
+    /// The user's Agent Skills, one folder per skill (see FileTree on the server).
+    static let skills = "special:skills"
     static let folder = "folder"
     static let file = "file"
+
+    /// A skill or draft folder in Skills, or anything inside one (not Skills itself).
+    static func isInSkill(_ id: String) -> Bool {
+        ["skill:", "skillfile:", "skilldraft:", "skilldraftfile:"].contains { id.hasPrefix($0) }
+    }
 }
 
 struct SyncAPIError: LocalizedError {

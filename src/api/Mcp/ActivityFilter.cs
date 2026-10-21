@@ -74,22 +74,23 @@ public static partial class ActivityFilter
     public static string? RedactArguments(IDictionary<string, JsonElement>? arguments)
     {
         if (arguments is null || arguments.Count == 0) return null;
-        var redacted = new Dictionary<string, object?>();
-        foreach (var (key, value) in arguments)
-            redacted[key] = key.Contains("base64", StringComparison.OrdinalIgnoreCase) && value.ValueKind == JsonValueKind.String
-                ? $"<base64, {value.GetString()!.Length / 4 * 3} bytes>"
-                : Shorten(value);
-        return ActivityLog.SerializeArgs(redacted);
+        return ActivityLog.SerializeArgs(arguments.ToDictionary(a => a.Key, a => Redact(a.Key, a.Value)));
     }
 
     /// <summary>Strings longer than this are cut, so logs show what was asked without storing whole documents.</summary>
     public const int MaxArgChars = 2000;
 
+    /// <summary>File contents (any "…base64" key, also inside lists like save_skill's files) become their size.</summary>
+    internal static object? Redact(string key, JsonElement value) =>
+        key.Contains("base64", StringComparison.OrdinalIgnoreCase) && value.ValueKind == JsonValueKind.String
+            ? $"<base64, {value.GetString()!.Length / 4 * 3} bytes>"
+            : Shorten(value);
+
     private static object? Shorten(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.String => Truncate(value.GetString()!, MaxArgChars),
         JsonValueKind.Array => value.EnumerateArray().Take(50).Select(Shorten).ToList(),
-        JsonValueKind.Object => value.EnumerateObject().ToDictionary(p => p.Name, p => Shorten(p.Value)),
+        JsonValueKind.Object => value.EnumerateObject().ToDictionary(p => p.Name, p => Redact(p.Name, p.Value)),
         _ => value,
     };
 

@@ -205,6 +205,7 @@ public static class KnowledgeEndpoints
         api.MapGet("/export/markdown", async (CurrentKnowledge k, CancellationToken ct) =>
             TypedResults.File(await ExportService.MarkdownZipAsync(await k.StoreAsync(), ct), "application/zip", "knowledge-markdown.zip"));
 
+        api.MapSkillApi();
         api.MapSyncApi();
         api.MapDevApi();
         return api;

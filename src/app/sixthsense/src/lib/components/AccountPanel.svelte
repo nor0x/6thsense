@@ -59,7 +59,10 @@
         <strong>Account</strong>
         <div class="muted small">{app.me?.email ?? app.me?.user}</div>
       </div>
-      <button class="ghost" onclick={() => app.signOut()}>Sign out</button>
+      <div class="row">
+        <button class="ghost" onclick={() => { onclose(); app.openWelcome() }} title="What SixthSense is for, and a quick tour">About SixthSense</button>
+        <button class="ghost" onclick={() => app.signOut()}>Sign out</button>
+      </div>
     </header>
 
     <section>

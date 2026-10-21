@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from './Logo.svelte'
   import { api, download } from '../api'
   import { app, VIEWS } from '../state.svelte'
   import AccountPanel from './AccountPanel.svelte'
@@ -29,7 +30,7 @@
 
 <nav class="sidebar" class:open={app.navOpen}>
   <div class="brand">
-    <img src="/favicon.svg" alt="" width="24" height="24" />
+    <Logo size={36} />
     <div>
       <strong>SixthSense</strong>
       <div class="muted small">{app.me?.mode === 'local' ? app.me.file : app.me?.user}</div>
@@ -48,6 +49,11 @@
       <span class="icon">{icons[v.id]}</span>{v.label}
     </button>
   {/each}
+
+  <div class="section muted small">Agents</div>
+  <button class="nav ghost" class:is-active={app.view === 'skills'} title="Agent Skills your agents can install from here" onclick={() => app.setView('skills')}>
+    <span class="icon">✦</span>Skills
+  </button>
 
   <div class="section muted small">Recent</div>
   <div class="recent">
@@ -81,6 +87,7 @@
       {#if app.me?.mode === 'hosted'}
         <button class="ghost small" onclick={() => { app.navOpen = false; accountOpen = true }} title="Your account, API keys and MCP setup">Account</button>
       {/if}
+      <button class="ghost small" onclick={() => app.openWelcome()} title="What SixthSense is for, and a quick tour">About</button>
     </div>
   </div>
 </nav>

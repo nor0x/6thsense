@@ -7,12 +7,14 @@
   import AskDrawer from './lib/components/AskDrawer.svelte'
   import Login from './lib/components/Login.svelte'
   import DesktopLink from './lib/components/DesktopLink.svelte'
+  import WelcomeDialog from './lib/components/WelcomeDialog.svelte'
   import FolderView from './lib/views/FolderView.svelte'
   import TopicView from './lib/views/TopicView.svelte'
   import GraphView from './lib/views/GraphView.svelte'
   import CanvasView from './lib/views/CanvasView.svelte'
   import DevView from './lib/views/DevView.svelte'
   import ActivityView from './lib/views/ActivityView.svelte'
+  import SkillsView from './lib/views/SkillsView.svelte'
 
   const WIDTH_KEY = 'sixthsense.panelWidth'
   let panelWidth = $state(readWidth())
@@ -24,7 +26,7 @@
 
   onMount(() => { app.init() })
 
-  const viewLabel = $derived(VIEWS.find(v => v.id === app.view)?.label ?? (app.view === 'dev' ? 'Developer' : 'Activity'))
+  const viewLabel = $derived(VIEWS.find(v => v.id === app.view)?.label ?? ({ dev: 'Developer', activity: 'Activity', skills: 'Skills' } as Record<string, string>)[app.view])
 
   function onKey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); app.paletteOpen = !app.paletteOpen }
@@ -39,8 +41,9 @@
   const editable = (e: DragEvent) => !!(e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')
 
   // Capture phase, so file drops never reach the editor (which would swallow them); folder rows handle their own.
+  // The Skills view takes dropped files itself (they become skills, not notes).
   function onFileDragOver(e: DragEvent) {
-    if (app.needsLogin || externalDragKind(e) !== 'files') return
+    if (app.needsLogin || app.view === 'skills' || externalDragKind(e) !== 'files') return
     dropping = true
     clearTimeout(dropTimer)
     dropTimer = setTimeout(() => (dropping = false), 150) // dragover repeats while hovering; dragleave is unreliable
@@ -50,7 +53,7 @@
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
   }
   function onFileDrop(e: DragEvent) {
-    if (app.needsLogin || externalDragKind(e) !== 'files') return
+    if (app.needsLogin || app.view === 'skills' || externalDragKind(e) !== 'files') return
     dropping = false
     if (onFolder(e) || !e.dataTransfer) return
     e.preventDefault()
@@ -60,10 +63,10 @@
 
   // Bubble phase: dragged text / links become a note unless something (the editor, an input) took them.
   function onTextDragOver(e: DragEvent) {
-    if (!app.needsLogin && externalDragKind(e) === 'text' && !editable(e)) e.preventDefault()
+    if (!app.needsLogin && app.view !== 'skills' && externalDragKind(e) === 'text' && !editable(e)) e.preventDefault()
   }
   function onTextDrop(e: DragEvent) {
-    if (app.needsLogin || externalDragKind(e) !== 'text' || e.defaultPrevented || editable(e) || !e.dataTransfer) return
+    if (app.needsLogin || app.view === 'skills' || externalDragKind(e) !== 'text' || e.defaultPrevented || editable(e) || !e.dataTransfer) return
     e.preventDefault()
     app.importDropped(e.dataTransfer)
   }
@@ -111,6 +114,7 @@
         {:else if app.view === 'graph'}<GraphView />
         {:else if app.view === 'dev'}<DevView />
         {:else if app.view === 'activity'}<ActivityView />
+        {:else if app.view === 'skills'}<SkillsView />
         {:else}<CanvasView />{/if}
       </div>
       <AskDrawer />
@@ -121,6 +125,7 @@
     {/if}
   </div>
   <CommandPalette />
+  {#if app.welcomeOpen}<WelcomeDialog />{/if}
 {/if}
 
 {#if dropping}

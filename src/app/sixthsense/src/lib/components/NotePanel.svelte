@@ -267,7 +267,8 @@
   .body.split { grid-template-columns: 1fr 1fr; }
   .pane { min-height: 0; overflow: auto; padding: 0 20px; }
   .body.split .editor-pane { border-right: 1px solid var(--border); }
-  .preview { padding: 16px 24px; }
+  /* Reading, not editing: the preview is set in a serif (code keeps the mono font). */
+  .preview { padding: 16px 24px; font-family: var(--serif); font-size: 15.5px; line-height: 1.6; }
   .original { padding: 16px; display: grid; place-items: center; background: var(--panel-2); }
   .original.framed { padding: 0; place-items: stretch; }
   .original img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius); }
