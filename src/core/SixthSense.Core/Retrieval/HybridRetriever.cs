@@ -15,7 +15,8 @@ public enum RetrievalMode { Local, Global }
 /// <param name="NoteIds">Restricts retrieval to these notes (e.g. imported files the user asks about).</param>
 public sealed record RetrievalRequest(string Query, RetrievalMode Mode = RetrievalMode.Local, int TopK = 8, int MaxTokens = 4000, IReadOnlyList<Guid>? NoteIds = null);
 
-public sealed record ChunkHit(Guid NoteId, string NoteTitle, string HeadingPath, string Text, double Score);
+/// <param name="Origin">Where the note came from, if it was saved from a connected service (<see cref="NoteOrigin.Describe"/>).</param>
+public sealed record ChunkHit(Guid NoteId, string NoteTitle, string HeadingPath, string Text, double Score, string? Origin = null);
 public sealed record EntityHit(Guid Id, string Name, string Type, string Description, IReadOnlyList<string> Relations);
 public sealed record NoteRef(Guid Id, string Title, string Reason);
 public sealed record TopicHit(Guid Id, string Name, string Summary, IReadOnlyList<NoteRef> Notes, double Score);
@@ -270,9 +271,9 @@ public sealed class HybridRetriever(AiServices ai)
     private static ChunkHit? ToHit(KnowledgeSnapshot s, Guid id, double score, bool full = false)
     {
         if (s.Chunks.TryGetValue(id, out var c) && s.Notes.TryGetValue(c.Data.NoteId, out var note))
-            return new ChunkHit(note.Id, note.Data.Title, c.Data.HeadingPath, c.Data.Text, score);
+            return new ChunkHit(note.Id, note.Data.Title, c.Data.HeadingPath, c.Data.Text, score, note.Data.Origin?.Describe());
         if (s.Notes.TryGetValue(id, out var n))
-            return new ChunkHit(n.Id, n.Data.Title, n.Data.Title, full || n.Data.Markdown.Length <= 3000 ? n.Data.Markdown : n.Data.Markdown[..3000], score);
+            return new ChunkHit(n.Id, n.Data.Title, n.Data.Title, full || n.Data.Markdown.Length <= 3000 ? n.Data.Markdown : n.Data.Markdown[..3000], score, n.Data.Origin?.Describe());
         return null;
     }
 
@@ -313,7 +314,8 @@ public sealed class HybridRetriever(AiServices ai)
             sb.AppendLine().AppendLine("## Relevant excerpts");
             foreach (var c in r.Chunks)
             {
-                var block = $"\n### {c.HeadingPath.Replace(" > ", " › ")}\nSource: note:{c.NoteId}\n\n{c.Text.Trim()}\n";
+                var origin = c.Origin is null ? "" : $" · saved from {c.Origin}";
+                var block = $"\n### {c.HeadingPath.Replace(" > ", " › ")}\nSource: note:{c.NoteId}{origin}\n\n{c.Text.Trim()}\n";
                 if (sb.Length + block.Length > budget)
                 {
                     var room = budget - sb.Length - 200;

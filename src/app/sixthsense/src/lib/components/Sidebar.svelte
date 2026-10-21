@@ -8,6 +8,7 @@
 
   const icons: Record<string, string> = { folders: '▤', topics: '◎', graph: '⋰', canvas: '▦' }
   const themeIcon = { system: '◐', light: '○', dark: '●' } as const
+  const connectedCount = $derived(app.connectors.filter(c => c.connection).length)
   const busy = $derived(!!app.status && (app.status.ingest.pending > 0 || app.status.ingest.reorganizing))
 
   async function reorganize() {
@@ -49,6 +50,12 @@
       <span class="icon">{icons[v.id]}</span>{v.label}
     </button>
   {/each}
+
+  <div class="section muted small">Sources</div>
+  <button class="nav ghost" class:is-active={app.view === 'connectors'} title="Connect Microsoft 365 and other services; search them and add what matters" onclick={() => app.setView('connectors')}>
+    <span class="icon">⇄</span>Connectors
+    {#if connectedCount}<span class="count" title="{connectedCount} connected">{connectedCount}</span>{/if}
+  </button>
 
   <div class="section muted small">Agents</div>
   <button class="nav ghost" class:is-active={app.view === 'skills'} title="Agent Skills your agents can install from here" onclick={() => app.setView('skills')}>
@@ -111,6 +118,7 @@
   .nav:hover, .nav.is-active { color: var(--text); }
   .nav.is-active { background: transparent; }
   .icon { width: 16px; text-align: center; }
+  .count { margin-left: auto; font-size: 11px; min-width: 18px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--pill); text-align: center; color: var(--muted); font-weight: 400; }
   .recent { display: flex; flex-direction: column; gap: 1px; overflow: auto; min-height: 0; flex: 1; }
   .recent-item { font-size: 13px; }
   .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

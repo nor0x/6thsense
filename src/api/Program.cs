@@ -45,7 +45,8 @@ mcp.SetAction(async (parse, ct) =>
     builder.Services.AddSixthSenseCore(builder.Configuration);
     builder.Services.AddSingleton<IUserContext, LocalUserContext>();
     builder.Services.AddScoped<CurrentKnowledge>();
-    builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<KnowledgeTools>().WithTools<SkillTools>().WithActivityLog();
+    builder.AddConnectorHosting(local: true);
+    builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<KnowledgeTools>().WithTools<SkillTools>().WithTools<ConnectorTools>().WithActivityLog();
     await builder.Build().RunAsync(ct);
     return 0;
 });

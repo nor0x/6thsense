@@ -77,6 +77,18 @@ Type `@` to pick notes or imported files (or click **Ask about this** on a note)
 
 API: `POST /api/v1/ask` `{ "question": "…", "history": [{"role":"user","content":"…"}], "mode": "Local", "noteIds": ["…"] }` (`noteIds` optional) → server-sent events `sources`, `delta`…, `done` (or `error`).
 
+## Connectors
+
+**Connectors** (sidebar) links your other services to SixthSense, so it is the one place you and your agents look things up. Today: **Microsoft 365** (Outlook mail and calendar, OneDrive, OneNote and To Do; work, school and personal accounts). Gmail, GitHub, Slack and Notion are next.
+
+- **Connect** signs in at Microsoft (OAuth 2, authorization code + PKCE) and only asks for read access. The tokens are encrypted ([Data Protection](https://learn.microsoft.com/aspnet/core/security/data-protection/introduction)) and kept *outside* the knowledge file (`connections.db` next to `users.db` when hosted, `~/.sixthsense/` locally), so exporting or copying a knowledge file never carries them. **Disconnect** forgets them; notes you saved stay.
+- **Browse and search** per source (or all at once), read any item in place, and **Add to knowledge**: emails, events, pages and tasks become markdown notes, files are imported like a drop (the original is kept and converted). Each note remembers its **origin** (service, account, link, author, date): the note shows *From Outlook mail ↗*, **Refresh** fetches the current version, search results and `read_note` cite it, and saving the same item again updates its note instead of duplicating it.
+- Nothing is copied in the background: items are read live when you or an agent ask, and only what you add is stored.
+
+Setting it up takes one app registration in Microsoft Entra ID ([configuration](docs/configuration.md#connectors)).
+
+API: `GET /api/v1/connectors`, `GET /connectors/{id}/search?q=&source=mail,files&since=7d&until=2026-10-31&top=&cursor=`, `GET /connectors/item?ref=`, `POST /connectors/save` `{ "refs": [...], "folderPath": null }`, `POST /notes/{id}/refresh`. Add `format=markdown` to the GET calls for the same compact text the MCP tools return. Connecting (`POST /connectors/{id}/connect`, then the service redirects to `/connectors/{id}/callback`) and `DELETE /connectors/{id}` need a browser session when hosted; API keys can search, read and save.
+
 ## Desktop folder (Windows & macOS)
 
 A **SixthSense** folder in Explorer's navigation pane (Windows, Cloud Files API) or Finder's sidebar (macOS, File Provider), like OneDrive or Dropbox — except that SixthSense decides where things go:
@@ -106,12 +118,15 @@ API used by both clients (item ids are escaped; skill items have ids starting wi
 
 ## Agents
 
-MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `delete_note`, `import_file`, `list_files`, `get_file`, and for [skills](#skills) `list_skills`, `get_skill`, `save_skill`, `delete_skill`, `download_skills`.
+MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `delete_note`, `import_file`, `list_files`, `get_file`, for [skills](#skills) `list_skills`, `get_skill`, `save_skill`, `delete_skill`, `download_skills`, and for [connected services](#connectors) `list_connections`, `search_connected`, `read_connected`, `save_connected`.
 
 - `import_file` adds a whole file (PDF, DOCX, XLSX, PPTX, images, … — see Import) either by local `path` (`serve` / stdio `mcp` only) or as `fileName` + `contentBase64` (max 25 MB; works hosted too). `replace: true` updates a previous import of the same file name. Agents saving files they made (a chart, an HTML page, a slide deck) pass a `description`, so no vision model has to work out what the file is.
 - `delete_note` permanently removes a note or imported file (by id, title or file name), with its original file, chunks and entities nothing else mentions.
 - `get_file` returns the original: images as image content the agent can look at, other files as an embedded resource (up to 10 MB), or written to `saveTo` on disk when running locally.
 - `search_knowledge` takes `files` (note ids, titles or file names) to answer questions about specific documents; `read_note` accepts a file name and pages long documents with `offset` / `maxChars`.
+- `search_connected` searches the user's connected services live (`query`, `sources` like `["mail","calendar"]`, `since` / `until` as ISO dates or `7d`, `+14d`; no query lists the newest items, upcoming events for calendars) and returns one compact line per item with a `ref` and whether it is already saved. `read_connected` returns an item in full as markdown (files converted), `save_connected` adds items to the knowledge with their origin.
+
+Agents without MCP can use the REST API instead: [`skills/sixthsense/SKILL.md`](skills/sixthsense/SKILL.md) is an [Agent Skill](https://agentskills.io/) that teaches them how. Copy its folder into `~/.agents/skills/` (or your client's folder, such as `.claude/skills/`), or import it under [Skills](#skills) so your agents can install it from there, and set `SIXTHSENSE_URL` / `SIXTHSENSE_API_KEY`.
 
 Claude Code: `claude mcp add sixthsense -- /path/to/sixthsense mcp /path/to/knowledge.db`
 Claude Desktop (`claude_desktop_config.json`):
@@ -186,4 +201,4 @@ npm run dev --prefix src/app/sixthsense               # UI on :5173 (proxy targe
 dotnet test                                           # core, API (auth, sync) and desktop sync-planner tests
 ```
 
-Layout: `src/core/SixthSense.Core` (storage, AI, ingest, retrieval, placement, views — the only code that touches LiteGraph), `src/api` (host, CLI, REST, MCP, auth, sync), `src/app/sixthsense` (Svelte 5 UI), `src/desktop` (`SixthSense.Sync` shared client, `windows` Cloud Files app, `macos` File Provider app), `tests/`.
+Layout: `src/core/SixthSense.Core` (storage, AI, ingest, retrieval, placement, views, connectors — the only code that touches LiteGraph), `src/api` (host, CLI, REST, MCP, auth, sync), `src/app/sixthsense` (Svelte 5 UI), `src/desktop` (`SixthSense.Sync` shared client, `windows` Cloud Files app, `macos` File Provider app), `tests/`.

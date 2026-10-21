@@ -44,7 +44,8 @@ public sealed class HostedApp : IAsyncDisposable
         Client = app.GetTestClient();
     }
 
-    public static async Task<HostedApp> StartAsync()
+    /// <param name="configure">Extra settings and services (after the defaults, so they win).</param>
+    public static async Task<HostedApp> StartAsync(Action<WebApplicationBuilder>? configure = null)
     {
         var dir = Path.Combine(Path.GetTempPath(), "sixthsense-api-tests", Guid.NewGuid().ToString("n"));
         var mail = new CapturingEmailSender();
@@ -63,6 +64,7 @@ public sealed class HostedApp : IAsyncDisposable
                 ["Ai:Embeddings:ApiKey"] = "",
             });
             b.Services.AddSingleton<IEmailSender>(mail);
+            configure?.Invoke(b);
         });
         await web.StartAsync();
         return new HostedApp(web, dir, mail);
@@ -95,9 +97,13 @@ public sealed class HostedApp : IAsyncDisposable
         return Client.SendAsync(request);
     }
 
-    public Task<HttpResponseMessage> Get(string path, string? cookie = null, string? bearer = null)
+    public Task<HttpResponseMessage> Get(string path, string? cookie = null, string? bearer = null) => Send(HttpMethod.Get, path, cookie, bearer);
+
+    public Task<HttpResponseMessage> Send(HttpMethod method, string path, string? cookie = null, string? bearer = null, object? body = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, path);
+        var request = new HttpRequestMessage(method, path);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        if (method != HttpMethod.Get) request.Headers.Add(HostedAuth.CsrfHeader, "sixthsense");
         if (cookie is not null) request.Headers.Add("Cookie", cookie);
         if (bearer is not null) request.Headers.Authorization = new("Bearer", bearer);
         return Client.SendAsync(request);

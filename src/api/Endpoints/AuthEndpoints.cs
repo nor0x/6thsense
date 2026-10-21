@@ -105,7 +105,7 @@ public static class AuthEndpoints
         && parsed.Host.Contains('.');
 
     /// <summary>Links always use the configured public URL; only in development do we fall back to the caller's origin (e.g. the Vite dev server).</summary>
-    private static string BaseUrl(HostedOptions hosted, IWebHostEnvironment env, HttpRequest request)
+    internal static string BaseUrl(HostedOptions hosted, IWebHostEnvironment env, HttpRequest request)
     {
         if (!string.IsNullOrWhiteSpace(hosted.PublicUrl)) return hosted.PublicUrl.TrimEnd('/');
         if (env.IsDevelopment() && request.Headers.Origin.ToString() is { Length: > 0 } origin) return origin;
