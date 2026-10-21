@@ -174,7 +174,7 @@
 
   const openLabel = (s: string) => ({ mail: 'Open in Outlook', calendar: 'Open in Outlook', files: 'Open in OneDrive', onenote: 'Open in OneNote' } as Record<string, string>)[s] ?? 'Open'
   const html = $derived(preview ? render(preview.markdown) : '')
-  const mcpTools = ['list_connections', 'search_connected', 'read_connected', 'save_connected']
+  const mcpTools = ['list_connections', 'search_connected', 'read_connected', 'save_connected', 'microsoft_graph_get']
 </script>
 
 {#snippet microsoftLogo()}

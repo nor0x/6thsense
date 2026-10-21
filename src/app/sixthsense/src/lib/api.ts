@@ -137,7 +137,11 @@ export interface SkillImportResult { folder: string; name: string | null; error:
 // ---- connected services (Microsoft 365, …)
 export interface ConnectorSource { id: string; name: string; hint: string }
 export interface Connection { connector: string; account: string; displayName: string | null; createdUtc: string; updatedUtc: string; lastError: string | null }
-export interface ConnectorStatus { id: string; name: string; description: string; configured: boolean; sources: ConnectorSource[]; connection: Connection | null }
+/** api: the service's own API agents can call directly (e.g. "Microsoft Graph v1.0"), with the permissions it was granted. */
+export interface ConnectorStatus {
+  id: string; name: string; description: string; configured: boolean; sources: ConnectorSource[]; connection: Connection | null
+  api?: string | null; apiPermissions?: string | null
+}
 /** One thing in a connected service; ref is how it is read and saved. noteId: the note it was saved as. */
 export interface ExternalItem {
   ref: string; connector: string; source: string; title: string; snippet: string | null; author: string | null

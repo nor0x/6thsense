@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
@@ -23,7 +25,7 @@ public sealed class ConnectorHttp(HttpMessageHandler? handler = null)
 /// Microsoft 365 through Microsoft Graph: Outlook mail and calendar, OneDrive files, OneNote pages and To Do tasks, for
 /// work, school and personal Microsoft accounts. Signs in with OAuth 2 against Microsoft Entra ID (authorization code + PKCE).
 /// </summary>
-public sealed partial class MicrosoftGraphConnector(IOptions<ConnectorOptions> options, ConnectorHttp http, ILogger<MicrosoftGraphConnector> log) : IConnector
+public sealed partial class MicrosoftGraphConnector(IOptions<ConnectorOptions> options, ConnectorHttp http, ILogger<MicrosoftGraphConnector> log) : IApiConnector
 {
     public const string ConnectorId = "microsoft";
 
@@ -499,6 +501,73 @@ public sealed partial class MicrosoftGraphConnector(IOptions<ConnectorOptions> o
         return new ExternalDocument(item, Tidy(md.ToString()));
     }
 
+    // ------------------------------------------------------------------ direct Graph calls (agents)
+
+    public string ApiName => "Microsoft Graph " + Graph[(Graph.LastIndexOf('/') + 1)..];
+    public string ApiPermissions => _o.Scopes;
+
+    private static readonly JsonSerializerOptions CompactJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>
+    /// GET any Graph path as the user, for what the sources don't cover. Read-only by construction (GET, read-only scopes).
+    /// Bodies come as text and times in UTC; JSON is compacted and its nextLink made relative, so it can be passed back as a path.
+    /// </summary>
+    public async Task<ApiResponse> ApiGetAsync(IConnectorSession session, string path, int maxChars, CancellationToken ct)
+    {
+        var url = ApiUrl(path);
+        // $count and $search on directory objects need eventual consistency; it is harmless elsewhere.
+        var eventual = url.Contains("$count", StringComparison.OrdinalIgnoreCase) || url.Contains("$search", StringComparison.OrdinalIgnoreCase);
+        using var response = await SendAsync(session, url, ct, [.. PlainText, .. Utc], eventual);
+        var type = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+        if (!(type.StartsWith("text/", StringComparison.OrdinalIgnoreCase) || type.Contains("json", StringComparison.OrdinalIgnoreCase) || type.Contains("xml", StringComparison.OrdinalIgnoreCase)))
+        {
+            var size = response.Content.Headers.ContentLength is { } length ? $", {FormatSize(length)}" : "";
+            return new ApiResponse(type, $"Binary content ({type}{size}), not returned. For files, read_connected converts them to text and save_connected keeps them.");
+        }
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (type.Contains("json", StringComparison.OrdinalIgnoreCase)) body = TidyJson(body);
+        return body.Length <= maxChars
+            ? new ApiResponse(type, body, false, body.Length)
+            : new ApiResponse(type, body[..maxChars], true, body.Length);
+    }
+
+    /// <summary>
+    /// A path relative to the Graph root (with or without a leading slash or version) as an absolute URL under the configured
+    /// endpoint. Absolute URLs are only accepted when they point there (nextLinks), so a call can't send the token elsewhere.
+    /// </summary>
+    internal string ApiUrl(string path)
+    {
+        var p = path.Trim();
+        if (p.StartsWith(Graph + "/", StringComparison.OrdinalIgnoreCase)) p = p[(Graph.Length + 1)..];
+        else if (p.Contains("://", StringComparison.Ordinal))
+            throw new ConnectorException(ConnectorErrorKind.BadRequest, $"Give a path relative to {Graph}, e.g. 'me/messages?$top=5'.");
+        p = p.TrimStart('/');
+        var version = Graph[(Graph.LastIndexOf('/') + 1)..] + "/";
+        if (p.StartsWith(version, StringComparison.OrdinalIgnoreCase)) p = p[version.Length..];
+        var route = p.Split('?', 2)[0];
+        if (route.Length == 0 || route.Contains("..", StringComparison.Ordinal) || p.Contains('\\') || p.Contains('#') || p.Any(char.IsControl))
+            throw new ConnectorException(ConnectorErrorKind.BadRequest, $"'{path}' is not a valid Microsoft Graph path.");
+        var url = new Uri($"{Graph}/{p}");
+        if (!new Uri(Graph + "/").IsBaseOf(url)) throw new ConnectorException(ConnectorErrorKind.BadRequest, $"'{path}' is outside {Graph}.");
+        return url.AbsoluteUri;
+    }
+
+    /// <summary>Drops OData bookkeeping agents don't need and makes the nextLink a relative path.</summary>
+    private string TidyJson(string body)
+    {
+        JsonNode? json;
+        try { json = JsonNode.Parse(body); }
+        catch (JsonException) { return body; }
+        if (json is not JsonObject root) return body;
+        root.Remove("@odata.context");
+        if (root["value"] is JsonArray items)
+            foreach (var item in items.OfType<JsonObject>()) item.Remove("@odata.etag");
+        else root.Remove("@odata.etag");
+        if (Str(root, "@odata.nextLink") is { } next && next.StartsWith(Graph + "/", StringComparison.OrdinalIgnoreCase))
+            root["@odata.nextLink"] = next[(Graph.Length + 1)..];
+        return root.ToJsonString(CompactJson);
+    }
+
     // ------------------------------------------------------------------ HTTP
 
     private static readonly string[] Utc = ["outlook.timezone=\"UTC\""];
@@ -511,7 +580,7 @@ public sealed partial class MicrosoftGraphConnector(IOptions<ConnectorOptions> o
     }
 
     /// <summary>GET with the user's token: refreshes it once on 401 and waits once on throttling (429 / 503).</summary>
-    private async Task<HttpResponseMessage> SendAsync(IConnectorSession session, string url, CancellationToken ct, string[] prefer)
+    private async Task<HttpResponseMessage> SendAsync(IConnectorSession session, string url, CancellationToken ct, string[] prefer, bool eventual = false)
     {
         var token = await session.AccessTokenAsync(false, ct);
         for (var attempt = 0; ; attempt++)
@@ -519,6 +588,7 @@ public sealed partial class MicrosoftGraphConnector(IOptions<ConnectorOptions> o
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             foreach (var p in prefer) request.Headers.TryAddWithoutValidation("Prefer", p);
+            if (eventual) request.Headers.TryAddWithoutValidation("ConsistencyLevel", "eventual");
             HttpResponseMessage response;
             try { response = await http.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct); }
             catch (HttpRequestException e) { throw new ConnectorException(ConnectorErrorKind.Upstream, $"Microsoft Graph is unreachable: {e.Message}", e); }

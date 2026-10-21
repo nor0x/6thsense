@@ -24,6 +24,10 @@ public sealed class FakeMicrosoft : HttpMessageHandler
     public List<Dictionary<string, string>> TokenRequests { get; } = [];
     /// <summary>Path and query of every Graph request.</summary>
     public List<string> GraphRequests { get; } = [];
+    /// <summary>Requests to anything other than the sign-in and Graph (there should be none).</summary>
+    public List<string> ElsewhereRequests { get; } = [];
+    /// <summary>Prefer and ConsistencyLevel headers of every Graph request, as "prefer | consistency".</summary>
+    public List<string> GraphHeaders { get; } = [];
     /// <summary>Sources (path prefixes) that answer 403, as if a permission was missing.</summary>
     public HashSet<string> Forbidden { get; } = [];
 
@@ -54,11 +58,19 @@ public sealed class FakeMicrosoft : HttpMessageHandler
         var url = request.RequestUri!;
         if (url.AbsoluteUri.StartsWith(Authority + "/common/oauth2/v2.0/token", StringComparison.Ordinal))
             return Token(await request.Content!.ReadAsStringAsync(ct));
-        if (!url.AbsoluteUri.StartsWith(Graph + "/", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        if (!url.AbsoluteUri.StartsWith(Graph + "/", StringComparison.Ordinal))
+        {
+            lock (_gate) ElsewhereRequests.Add(url.AbsoluteUri);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
 
         var path = Uri.UnescapeDataString(url.AbsolutePath["/v1.0".Length..]);
         var query = Uri.UnescapeDataString(url.Query);
-        lock (_gate) GraphRequests.Add(path + query);
+        lock (_gate)
+        {
+            GraphRequests.Add(path + query);
+            GraphHeaders.Add($"{string.Join(", ", request.Headers.TryGetValues("Prefer", out var p) ? p : [])} | {string.Join(", ", request.Headers.TryGetValues("ConsistencyLevel", out var c) ? c : [])}");
+        }
         var token = request.Headers.Authorization?.Parameter;
         lock (_gate)
             if (token is null || !_validAccess.Contains(token))
@@ -106,6 +118,15 @@ public sealed class FakeMicrosoft : HttpMessageHandler
         {
             case "/me":
                 return Json(new { displayName = "Ada Lovelace", mail = "ada@contoso.com", userPrincipalName = "ada@contoso.com" });
+            case "/me/mailFolders/inbox/messages":
+                return Json(new JsonObject
+                {
+                    ["@odata.context"] = $"{Graph}/$metadata#users('ada')/messages(subject,isRead)",
+                    ["value"] = new JsonArray(new JsonObject { ["@odata.etag"] = "W/\"abc\"", ["id"] = "msg-1", ["subject"] = "Q3 budget review", ["isRead"] = false }),
+                    ["@odata.nextLink"] = $"{Graph}/me/mailFolders/inbox/messages?$skip=1",
+                });
+            case "/users/$count":
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("42", Encoding.UTF8, "text/plain") };
             case "/me/messages":
                 return Json(new JsonObject { ["value"] = new JsonArray(Message()), ["@odata.nextLink"] = $"{Graph}/me/messages?$skiptoken=page2" });
             case "/me/messages/msg-1":

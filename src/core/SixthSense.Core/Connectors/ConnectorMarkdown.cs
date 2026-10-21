@@ -23,6 +23,11 @@ public static class ConnectorMarkdown
             if (conn.LastError is { } error) sb.AppendLine($"**Needs to be connected again** in SixthSense → Connectors: {error}");
             sb.AppendLine("Sources:");
             foreach (var s in c.Sources) sb.AppendLine($"- `{s.Id}` {s.Name}: {s.Hint}");
+            if (c.Api is { } api)
+            {
+                var tool = c.Id == MicrosoftGraphConnector.ConnectorId ? "MCP tool `microsoft_graph_get`; " : "";
+                sb.AppendLine($"Direct API: {api}, read-only as the user, for anything the sources don't cover ({tool}REST `GET /api/v1/connectors/{c.Id}/api?path=…`). Granted: {c.ApiPermissions}.");
+            }
         }
         var others = connectors.Where(c => c.Connection is null).ToList();
         if (others.Count > 0)

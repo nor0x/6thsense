@@ -54,6 +54,14 @@ public static class ConnectorEndpoints
                 : Results.Ok(new ExternalItemContent(doc.Item, doc.Markdown));
         }));
 
+        // A read-only call to the service's own API as the user (Microsoft Graph): ?path=me/messages?$top=5 (URL-encoded)
+        group.MapGet("/{id}/api", (string id, string path, int? maxChars, HttpContext http, CurrentKnowledge k, ConnectorService connectors, CancellationToken ct) => Run(async () =>
+        {
+            var r = await connectors.ApiGetAsync(k.UserKey, id, path, maxChars ?? 200_000, ct);
+            if (r.Truncated) http.Response.Headers["X-Truncated"] = $"{r.Body.Length} of {r.TotalChars}";
+            return Results.Text(r.Body, r.ContentType.Contains("json", StringComparison.OrdinalIgnoreCase) ? "application/json; charset=utf-8" : "text/plain; charset=utf-8");
+        }));
+
         group.MapPost("/save", async (SaveItemsRequest request, CurrentKnowledge k, ConnectorService connectors, CancellationToken ct) =>
         {
             var refs = request.Refs?.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct().ToList() ?? [];

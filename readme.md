@@ -87,7 +87,7 @@ API: `POST /api/v1/ask` `{ "question": "…", "history": [{"role":"user","conten
 
 Setting it up takes one app registration in Microsoft Entra ID ([configuration](docs/configuration.md#connectors)).
 
-API: `GET /api/v1/connectors`, `GET /connectors/{id}/search?q=&source=mail,files&since=7d&until=2026-10-31&top=&cursor=`, `GET /connectors/item?ref=`, `POST /connectors/save` `{ "refs": [...], "folderPath": null }`, `POST /notes/{id}/refresh`. Add `format=markdown` to the GET calls for the same compact text the MCP tools return. Connecting (`POST /connectors/{id}/connect`, then the service redirects to `/connectors/{id}/callback`) and `DELETE /connectors/{id}` need a browser session when hosted; API keys can search, read and save.
+API: `GET /api/v1/connectors`, `GET /connectors/{id}/search?q=&source=mail,files&since=7d&until=2026-10-31&top=&cursor=`, `GET /connectors/item?ref=`, `POST /connectors/save` `{ "refs": [...], "folderPath": null }`, `POST /notes/{id}/refresh`, `GET /connectors/microsoft/api?path=me/messages%3F%24top%3D5` (Microsoft Graph as the user, read-only). Add `format=markdown` to the GET calls for the same compact text the MCP tools return. Connecting (`POST /connectors/{id}/connect`, then the service redirects to `/connectors/{id}/callback`) and `DELETE /connectors/{id}` need a browser session when hosted; API keys can search, read and save.
 
 ## Desktop folder (Windows & macOS)
 
@@ -118,13 +118,14 @@ API used by both clients (item ids are escaped; skill items have ids starting wi
 
 ## Agents
 
-MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `delete_note`, `import_file`, `list_files`, `get_file`, for [skills](#skills) `list_skills`, `get_skill`, `save_skill`, `delete_skill`, `download_skills`, and for [connected services](#connectors) `list_connections`, `search_connected`, `read_connected`, `save_connected`.
+MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `delete_note`, `import_file`, `list_files`, `get_file`, for [skills](#skills) `list_skills`, `get_skill`, `save_skill`, `delete_skill`, `download_skills`, and for [connected services](#connectors) `list_connections`, `search_connected`, `read_connected`, `save_connected`, `microsoft_graph_get`.
 
 - `import_file` adds a whole file (PDF, DOCX, XLSX, PPTX, images, … — see Import) either by local `path` (`serve` / stdio `mcp` only) or as `fileName` + `contentBase64` (max 25 MB; works hosted too). `replace: true` updates a previous import of the same file name. Agents saving files they made (a chart, an HTML page, a slide deck) pass a `description`, so no vision model has to work out what the file is.
 - `delete_note` permanently removes a note or imported file (by id, title or file name), with its original file, chunks and entities nothing else mentions.
 - `get_file` returns the original: images as image content the agent can look at, other files as an embedded resource (up to 10 MB), or written to `saveTo` on disk when running locally.
 - `search_knowledge` takes `files` (note ids, titles or file names) to answer questions about specific documents; `read_note` accepts a file name and pages long documents with `offset` / `maxChars`.
 - `search_connected` searches the user's connected services live (`query`, `sources` like `["mail","calendar"]`, `since` / `until` as ISO dates or `7d`, `+14d`; no query lists the newest items, upcoming events for calendars) and returns one compact line per item with a `ref` and whether it is already saved. `read_connected` returns an item in full as markdown (files converted), `save_connected` adds items to the knowledge with their origin.
+- `microsoft_graph_get` calls Microsoft Graph directly as the user, through the same connection: any read-only `GET` the granted permissions allow, for what the sources don't cover (`me/messages?$filter=isRead eq false&$select=subject,from`, mail folders, calendars, OneDrive folders, OneNote sections, To Do lists, the profile). It returns Graph's JSON, compacted, with the `@odata.nextLink` relative so it can be passed back as the next `path`. Only paths under the Graph endpoint are called, so the token never goes anywhere else. Microsoft's own MCP servers can't use this connection (they need their own sign-in, and are for work accounts only), so SixthSense brings the tool itself, for personal accounts too.
 
 Agents without MCP can use the REST API instead: [`skills/sixthsense/SKILL.md`](skills/sixthsense/SKILL.md) is an [Agent Skill](https://agentskills.io/) that teaches them how. Copy its folder into `~/.agents/skills/` (or your client's folder, such as `.claude/skills/`), or import it under [Skills](#skills) so your agents can install it from there, and set `SIXTHSENSE_URL` / `SIXTHSENSE_API_KEY`.
 

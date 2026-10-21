@@ -102,6 +102,24 @@ public interface IConnector
     Task<ExternalDocument> FetchAsync(IConnectorSession session, string source, string id, CancellationToken ct);
 }
 
+/// <summary>What a direct API call returned: text (JSON as is), or a note when the content is binary.</summary>
+/// <param name="TotalChars">Length of the whole body; larger than <c>Body.Length</c> when it was cut.</param>
+public sealed record ApiResponse(string ContentType, string Body, bool Truncated = false, int TotalChars = 0);
+
+/// <summary>
+/// A connector whose own API agents may call directly (read-only, as the user, with the user's connection), for anything
+/// its sources don't cover. Microsoft Graph today.
+/// </summary>
+public interface IApiConnector : IConnector
+{
+    /// <summary>E.g. <c>Microsoft Graph v1.0</c>.</summary>
+    string ApiName { get; }
+    /// <summary>What the connection was granted, i.e. what direct calls can reach.</summary>
+    string ApiPermissions { get; }
+    /// <param name="path">Relative to the API root, with its query, e.g. <c>me/messages?$top=5</c>.</param>
+    Task<ApiResponse> ApiGetAsync(IConnectorSession session, string path, int maxChars, CancellationToken ct);
+}
+
 public enum ConnectorErrorKind
 {
     /// <summary>The service isn't connected (or not set up on this server).</summary>
