@@ -46,7 +46,7 @@ mcp.SetAction(async (parse, ct) =>
     builder.Services.AddSingleton<IUserContext, LocalUserContext>();
     builder.Services.AddScoped<CurrentKnowledge>();
     builder.AddConnectorHosting(local: true);
-    builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<KnowledgeTools>().WithTools<ConnectorTools>().WithActivityLog();
+    builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<KnowledgeTools>().WithTools<SkillTools>().WithTools<ConnectorTools>().WithActivityLog();
     await builder.Build().RunAsync(ct);
     return 0;
 });

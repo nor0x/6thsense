@@ -107,4 +107,27 @@ public class ReconcilePlannerTests
     [InlineData("report.docx", false)]
     [InlineData(".env", false)]
     public void Ignores_os_and_editor_temp_files(string name, bool ignored) => Assert.Equal(ignored, SyncRules.IsIgnored(name));
+
+    [Fact]
+    public void A_draft_that_becomes_a_skill_is_rebound_in_place_not_downloaded_again()
+    {
+        // Before: a folder dropped into Skills, uploaded file by file (a draft). After: the server made it a skill at the same paths.
+        var tree = Tree(
+            Folder(SyncIds.Skills, SyncIds.Root, "Skills"),
+            Folder("skill:pdf", SyncIds.Skills, "pdf"), Folder("skill:pdf/scripts", "skill:pdf", "scripts"),
+            File("skillfile:pdf/SKILL.md", "skill:pdf", "SKILL.md", "md"), File("skillfile:pdf/scripts/x.py", "skill:pdf/scripts", "x.py", "py"));
+        var local = new[]
+        {
+            new LocalEntry(SyncIds.Skills, "Skills", true),
+            new LocalEntry("skilldraft:pdf", $"Skills{S}pdf", true), new LocalEntry("skilldraft:pdf/scripts", $"Skills{S}pdf{S}scripts", true),
+            new LocalEntry("skilldraftfile:pdf/SKILL.md", $"Skills{S}pdf{S}SKILL.md", false),
+            new LocalEntry("skilldraftfile:pdf/scripts/x.py", $"Skills{S}pdf{S}scripts{S}x.py", false),
+        };
+        var ops = ReconcilePlanner.Plan(tree, local, Hashes(("skilldraftfile:pdf/SKILL.md", "md"), ("skilldraftfile:pdf/scripts/x.py", "py")));
+
+        Assert.All(ops, o => Assert.Equal(SyncOpKind.Rebind, o.Kind));
+        Assert.Equal(["skill:pdf", "skill:pdf/scripts", "skillfile:pdf/SKILL.md", "skillfile:pdf/scripts/x.py"], ops.Select(o => o.Id).Order(StringComparer.Ordinal));
+        Assert.True(SyncIds.IsInSkill("skilldraftfile:pdf/SKILL.md"));
+        Assert.False(SyncIds.IsInSkill(SyncIds.Skills));
+    }
 }

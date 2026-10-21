@@ -57,6 +57,11 @@
     {#if connectedCount}<span class="count" title="{connectedCount} connected">{connectedCount}</span>{/if}
   </button>
 
+  <div class="section muted small">Agents</div>
+  <button class="nav ghost" class:is-active={app.view === 'skills'} title="Agent Skills your agents can install from here" onclick={() => app.setView('skills')}>
+    <span class="icon">✦</span>Skills
+  </button>
+
   <div class="section muted small">Recent</div>
   <div class="recent">
     {#each app.notes.slice(0, 8) as n (n.id)}

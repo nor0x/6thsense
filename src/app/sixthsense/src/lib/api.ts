@@ -117,6 +117,23 @@ export interface ActivitySummary {
 }
 export interface ActivityFilter { kind?: ActivityKind | null; client?: string | null; q?: string | null; before?: number | null; limit?: number }
 
+/** An Agent Skill (agentskills.io): a folder with a SKILL.md and optional scripts, references and assets. */
+export interface SkillSummary {
+  name: string; description: string; license: string | null; compatibility: string | null; allowedTools: string | null
+  metadata: Record<string, string>; fileCount: number; size: number; createdUtc: string; updatedUtc: string
+  /** Changes whenever any file changes. */
+  version: string
+}
+export interface SkillFile { path: string; size: number; isText: boolean; sha256: string; modifiedUtc: string }
+export interface SkillDetail { skill: SkillSummary; skillMd: string; files: SkillFile[] }
+export interface SkillFileInput { path: string; content?: string; contentBase64?: string }
+/** name / description / instructions replace those parts of SKILL.md (a new name renames the skill); skillMd replaces all of it. */
+export interface SkillWrite {
+  name?: string; description?: string; instructions?: string; skillMd?: string
+  files?: SkillFileInput[]; deleteFiles?: string[]
+}
+export interface SkillImportResult { folder: string; name: string | null; error: string | null; replaced: boolean }
+
 // ---- connected services (Microsoft 365, …)
 export interface ConnectorSource { id: string; name: string; hint: string }
 export interface Connection { connector: string; account: string; displayName: string | null; createdUtc: string; updatedUtc: string; lastError: string | null }
@@ -213,6 +230,15 @@ export const api = {
   activitySummary: (days = 7) => request<ActivitySummary>('GET', `/activity/summary?days=${days}`),
   clearActivity: () => request<void>('DELETE', '/activity'),
 
+  skills: () => request<SkillSummary[]>('GET', '/skills'),
+  skill: (name: string) => request<SkillDetail>('GET', `/skills/${encodeURIComponent(name)}`),
+  createSkill: (w: SkillWrite) => request<SkillDetail>('POST', '/skills', w),
+  updateSkill: (name: string, w: SkillWrite) => request<SkillDetail>('PUT', `/skills/${encodeURIComponent(name)}`, w),
+  deleteSkill: (name: string) => request<void>('DELETE', `/skills/${encodeURIComponent(name)}`),
+  /** URL of one file of a skill; inline serves text and images for display. */
+  skillFileUrl: (name: string, path: string, inline = true) =>
+    `/api/v1/skills/${encodeURIComponent(name)}/files/${path.split('/').map(encodeURIComponent).join('/')}${inline ? '?inline=true' : ''}`,
+
   connectors: () => request<ConnectorStatus[]>('GET', '/connectors'),
   /** Starts signing in to a service; the browser then goes to the returned URL and comes back to /#/connectors. */
   connect: (id: string) => request<{ url: string }>('POST', `/connectors/${id}/connect`),
@@ -291,6 +317,31 @@ export async function importFiles(files: File[], folderPath?: string | null): Pr
   for (const f of files) form.append('files', f, f.name)
   if (folderPath) form.append('folderPath', folderPath)
   const res = await fetch('/api/v1/notes/import', { method: 'POST', headers: BASE_HEADERS, body: form })
+  if (!res.ok) throw new ApiError(res.status, (await res.text()) || res.statusText)
+  return res.json()
+}
+
+/** The readable part of an API error: a problem response's detail, or the text as is. */
+export function errorMessage(e: unknown): string {
+  const text = (e as Error)?.message ?? String(e)
+  try { return JSON.parse(text).detail ?? text } catch { return text }
+}
+
+/** Text of a skill file (fetched raw, so JSON files stay text). */
+export async function skillFileText(name: string, path: string): Promise<string> {
+  const res = await fetch(api.skillFileUrl(name, path), { headers: BASE_HEADERS })
+  if (!res.ok) throw new ApiError(res.status, (await res.text()) || res.statusText)
+  return res.text()
+}
+
+/** Uploads zips, SKILL.md files or a folder's files (with their relative paths); every folder with a SKILL.md becomes a skill. */
+export async function importSkills(files: { file: File; path: string }[], replace = false): Promise<SkillImportResult[]> {
+  const form = new FormData()
+  for (const f of files) {
+    form.append('files', f.file, f.file.name)
+    form.append('paths', f.path)
+  }
+  const res = await fetch(`/api/v1/skills/import?replace=${replace}`, { method: 'POST', headers: BASE_HEADERS, body: form })
   if (!res.ok) throw new ApiError(res.status, (await res.text()) || res.statusText)
   return res.json()
 }

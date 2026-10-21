@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Download SixthSense for Windows and Mac</title>
+    <meta name="description" content="The SixthSense desktop app puts your knowledge in a folder in Explorer and Finder. Drop in anything and it files itself; notes you or your AI write show up as files. Also: the command-line app for Windows, Mac and Linux." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://6thsen.se/download" />
+    <meta property="og:title" content="Download SixthSense: a folder that files itself" />
+    <meta property="og:description" content="Your SixthSense knowledge as a folder in Explorer and Finder. Drop anything in, and it finds its place." />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <script>
+      try { const t = localStorage.getItem('sixthsense.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t } catch {}
+      document.documentElement.classList.add('js')
+    </script>
+  </head>
+  <body>
+    <header class="nav" data-nav>
+      <div class="nav-inner">
+        <a class="brand" href="/" aria-label="SixthSense, home"><span class="logo-slot" data-logo="28"></span><span>SixthSense</span></a>
+        <nav class="links" aria-label="Sections">
+          <a href="#folder">The folder</a>
+          <a href="#setup">Setup</a>
+          <a href="#cli">Command line</a>
+          <a href="#faq">Questions</a>
+        </nav>
+        <div class="nav-cta">
+          <a class="button ghost" href="/login">Sign in</a>
+          <a class="button primary" href="#all">Download</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow" data-reveal><span class="orb"></span>SixthSense for Windows and Mac</p>
+        <h1 data-reveal style="--d: 80ms">A folder that<br /><em>files itself</em>.</h1>
+        <p class="lede" data-reveal style="--d: 160ms">
+          The desktop app puts SixthSense in Explorer and Finder, right next to OneDrive and iCloud Drive.
+          Drop in anything and it lands in the right place. Notes you write in the browser, or that your AI saves, show up as files.
+        </p>
+        <div data-reveal style="--d: 240ms"><div data-demo="download" data-variant="hero"></div></div>
+        <div class="hero-demo" data-reveal style="--d: 380ms">
+          <div data-demo="folder" role="img" aria-label="The SixthSense folder in Explorer or Finder. A PDF is dropped in, read, and filed under Travel. Then a folder of scans is dropped in: one file goes to Home and Health, the other into a new folder, Taxes 2026. Opening Travel shows the itinerary, which downloads when it is opened."></div>
+        </div>
+        <ul class="facts">
+          <li data-reveal><strong>Drop anything</strong><span>Files or whole folders, up to 100 MB each: documents, slides, spreadsheets, photos and scans.</span></li>
+          <li data-reveal style="--d: 80ms"><strong>It finds its place</strong><span>Each file is read and filed into the folder that fits it, or into a new one when nothing does.</span></li>
+          <li data-reveal style="--d: 160ms"><strong>Folders that stay put</strong><span>Your topics are reorganized at most once a day, and the folders you know keep their names.</span></li>
+        </ul>
+      </section>
+
+      <section class="chapters" id="folder" aria-label="What the desktop app does">
+        <article class="chapter" id="files">
+          <div class="copy" data-reveal>
+            <p class="kicker"><span class="orb"></span>01 &middot; Both ways</p>
+            <h2>Your notes, as files</h2>
+            <p>Everything in SixthSense is in the folder. Notes written in the web app, or saved by Claude, ChatGPT or Cursor, appear as Markdown files. The files you dropped in are there as themselves.</p>
+            <p>A file downloads the first time you open it, so the folder takes almost no space. Edit it in any app, and the change is uploaded: every assistant sees it straight away.</p>
+            <ul class="points">
+              <li>Move a file to another folder, and it stays there</li>
+              <li>Rename a folder, and its topic is renamed too</li>
+              <li>Delete a file, and the note is gone everywhere</li>
+            </ul>
+          </div>
+          <div class="demo" data-reveal style="--d: 140ms">
+            <div data-demo="sync" role="img" aria-label="Claude saves notes from a call. They appear as a file in the Meetings folder, download when opened, and are edited in Notepad. The new line is uploaded and shows up in the SixthSense web app."></div>
+          </div>
+        </article>
+
+        <article class="chapter flip" id="skills">
+          <div class="copy" data-reveal>
+            <p class="kicker"><span class="orb"></span>02 &middot; Skills</p>
+            <h2>Skills, in a folder of their own</h2>
+            <p>The <strong>Skills</strong> folder holds your <a href="https://agentskills.io">agent skills</a>, one folder each with its <code>SKILL.md</code> and scripts, laid out just as assistants expect them. Edit them in your favourite editor.</p>
+            <p>Drop in a skill folder to add it. It stays a draft until its <code>SKILL.md</code> is valid, then it becomes a skill that every assistant you connect can install.</p>
+          </div>
+          <div class="demo" data-reveal style="--d: 140ms">
+            <div data-demo="skills" role="img" aria-label="A skill folder called changelog is dropped into Skills. It is a draft because its SKILL.md has no description. Once the description is typed in, it becomes a skill, and Claude Code installs it."></div>
+          </div>
+        </article>
+
+        <article class="chapter" id="connect">
+          <div class="copy" data-reveal>
+            <p class="kicker"><span class="orb"></span>03 &middot; Connect</p>
+            <h2>With your account, or only on this computer</h2>
+            <p>Sign in to your SixthSense account, and the folder holds the same knowledge as the web app and your AI tools. The browser asks you to confirm, and the app gets its own key, which you can take back under <em>Account</em> at any time.</p>
+            <p>Or keep it all on this computer: the app runs SixthSense for you, in a single knowledge file you can copy and back up. It works with your own SixthSense server too.</p>
+          </div>
+          <div class="demo" data-reveal style="--d: 140ms">
+            <div data-demo="connect" role="img" aria-label="The SixthSense icon in the taskbar opens a menu; Settings offers a knowledge file on this computer or a SixthSense server. Sign in opens the browser, which asks to connect the desktop app. After that the app is signed in and up to date."></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="setup" id="setup" aria-labelledby="setup-title">
+        <h2 id="setup-title" data-reveal>Up and running in a minute</h2>
+        <p class="section-lede" data-reveal style="--d: 80ms">On Windows:</p>
+        <ol class="steps">
+          <li data-reveal>
+            <span class="n">1</span>
+            <strong>Download and unzip</strong>
+            <p>Put the folder anywhere, for example in Documents. Keep <code>sixthsense-desktop.exe</code> and <code>sixthsense.exe</code> together.</p>
+          </li>
+          <li data-reveal style="--d: 80ms">
+            <span class="n">2</span>
+            <strong>Start it</strong>
+            <p>Open <code>sixthsense-desktop.exe</code>. The app isn&rsquo;t code-signed yet, so SmartScreen asks first: choose <em>More info</em>, then <em>Run anyway</em>.</p>
+          </li>
+          <li data-reveal style="--d: 160ms">
+            <span class="n">3</span>
+            <strong>Choose what to sync</strong>
+            <p>It starts with a knowledge file on this computer. To use your account instead, right-click the SixthSense icon in the taskbar, open <em>Settings</em> and sign in.</p>
+          </li>
+          <li data-reveal style="--d: 240ms">
+            <span class="n">4</span>
+            <strong>Open Explorer</strong>
+            <p><em>SixthSense</em> is in the navigation pane. Drop something in and watch where it goes.</p>
+          </li>
+        </ol>
+        <p class="aside" data-reveal>
+          <strong>On a Mac,</strong> the app works the same way, from the menu bar and the Finder sidebar. It isn&rsquo;t in the downloads yet;
+          until it is, the <a href="#cli">command-line app</a> runs SixthSense on your Mac.
+        </p>
+      </section>
+
+      <section class="downloads" id="all" aria-labelledby="all-title">
+        <h2 id="all-title" data-reveal>All downloads</h2>
+        <div data-reveal style="--d: 100ms"><div data-demo="downloads"></div></div>
+      </section>
+
+      <section class="chapters cli" id="cli" aria-label="Command line">
+        <article class="chapter flip">
+          <div class="copy" data-reveal>
+            <p class="kicker"><span class="orb"></span>Command line</p>
+            <h2>Prefer a terminal?</h2>
+            <p><code>sixthsense</code> is all of SixthSense in one file. It runs the web app on your own computer, with your knowledge in a single file, and hands that file to Claude Code, Claude Desktop, Cursor or any other app that speaks MCP.</p>
+            <dl class="cmds">
+              <dt><code>sixthsense serve knowledge.db</code></dt>
+              <dd>The web app at <code>127.0.0.1:7070</code>, with MCP at <code>/mcp</code></dd>
+              <dt><code>sixthsense mcp knowledge.db</code></dt>
+              <dd>MCP over stdio, for assistants that start it themselves</dd>
+              <dt><code>sixthsense host</code></dt>
+              <dd>The server for a team: sign-in by email, a knowledge file for each person</dd>
+            </dl>
+          </div>
+          <div class="demo" data-reveal style="--d: 140ms">
+            <div data-demo="terminal" role="img" aria-label="A terminal runs sixthsense serve knowledge.db, which opens the web app in the browser, then adds SixthSense to Claude Code as an MCP server."></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="faq" id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title" data-reveal>Questions</h2>
+        <div class="qs" data-reveal style="--d: 100ms">
+          <details>
+            <summary>Windows warns me about the app. Is it safe?</summary>
+            <p>The app isn&rsquo;t code-signed yet, so SmartScreen doesn&rsquo;t know it. Every build is made by the project&rsquo;s automated release, straight from the source code. To check that your download is the one listed here, compare its SHA-256 (under <a href="#all">All downloads</a>) with <code>Get-FileHash</code> in PowerShell or <code>shasum -a 256</code> on a Mac.</p>
+          </details>
+          <details>
+            <summary>Where are my files kept?</summary>
+            <p>Inside your knowledge file: in your account, or on your computer if you chose a local file. The folder shows what&rsquo;s in it, and files download the first time you open them. That&rsquo;s why the folder can be set up again on any computer, and why the web app can always give you back the original of anything you dropped in.</p>
+          </details>
+          <details>
+            <summary>What can I drop in?</summary>
+            <p>Anything up to 100 MB. PDFs, Word, Excel, PowerPoint, OpenDocument, EPUB, web pages and plain text are converted so they can be searched; photos and scans are read by the vision model. Files that can&rsquo;t be converted, such as archives or audio, are kept and filed by their name.</p>
+          </details>
+          <details>
+            <summary>Can I still organize things myself?</summary>
+            <p>Yes. Move a file into a folder, and it stays there. Make your own folders, and new files can be filed into them. Rename a topic&rsquo;s folder, and the topic keeps that name from then on.</p>
+          </details>
+          <details>
+            <summary>How do I pause or remove it?</summary>
+            <p>The SixthSense icon in the taskbar (or the menu bar) has <em>Pause syncing</em> and <em>Quit</em>. To take the folder out of Explorer, run <code>sixthsense-desktop --unregister</code>; the files in it become regular files. Then delete the app&rsquo;s folder. Your knowledge stays in your account or knowledge file.</p>
+          </details>
+          <details>
+            <summary>Does it work with my own server?</summary>
+            <p>Yes. In <em>Settings</em>, enter your server&rsquo;s address instead of 6thsen.se and sign in. A <code>sixthsense serve</code> running on your computer works too.</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="cta" id="start">
+        <div class="cta-orb" data-reveal aria-hidden="true"><span class="logo-slot" data-logo="64"></span></div>
+        <h2 data-reveal style="--d: 80ms">Drop in a folder. Watch it sort itself.</h2>
+        <p data-reveal style="--d: 140ms">Start with the documents you already have. Every file you add makes your AI a little better informed.</p>
+        <div data-reveal style="--d: 200ms"><div data-demo="download" data-variant="cta"></div></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <a class="brand" href="/" aria-label="SixthSense, home"><span class="logo-slot" data-logo="22"></span><span>SixthSense</span></a>
+        <span class="muted">Your knowledge. Any model.</span>
+        <span class="spacer"></span>
+        <a href="/">Home</a>
+        <a href="/login">Sign in</a>
+        <span class="muted">&copy; 2026 6thsen.se</span>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/site/download.ts"></script>
+  </body>
+</html>

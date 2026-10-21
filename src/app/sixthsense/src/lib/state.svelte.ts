@@ -5,10 +5,10 @@ const THEME_KEY = 'sixthsense.theme'
 const WELCOME_KEY = 'sixthsense.welcomeSeen'
 
 /**
- * 'connectors' (connected services) has its own sidebar section; 'activity' (what agents did) and 'dev' (raw database
- * contents) are reached from the sidebar footer, not the main views list.
+ * 'activity' (what agents did) and 'dev' (raw database contents) are reached from the sidebar footer, 'skills' (the user's
+ * Agent Skills) and 'connectors' (connected services) from their own sidebar sections; none of them are in the main views list.
  */
-export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'connectors' | 'activity' | 'dev'
+export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'skills' | 'connectors' | 'activity' | 'dev'
 export const VIEWS: { id: ViewName; label: string; hint: string }[] = [
   { id: 'folders', label: 'Explorer', hint: 'Explorer tree that adapts to your topics' },
   { id: 'topics', label: 'Topics', hint: 'Nested topic clusters' },
@@ -207,7 +207,7 @@ class AppState {
 
   private readHash() {
     const [, view, note] = location.hash.split('/')
-    if (view === 'dev' || view === 'activity' || view === 'connectors' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
+    if (view === 'dev' || view === 'activity' || view === 'skills' || view === 'connectors' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
     this.selectedNoteId = note || null
   }
 

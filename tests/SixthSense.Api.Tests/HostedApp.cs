@@ -57,6 +57,7 @@ public sealed class HostedApp : IAsyncDisposable
                 ["Storage:Root"] = Path.Combine(dir, "users"),
                 ["Hosted:UsersFile"] = Path.Combine(dir, "users.db"),
                 ["Hosted:KeysDir"] = Path.Combine(dir, "keys"),
+                ["Hosted:DownloadsDir"] = Path.Combine(dir, "downloads"),
                 ["Hosted:PublicUrl"] = PublicUrl,
                 ["Email:Resend:ApiKey"] = "",
                 ["Ai:Chat:ApiKey"] = "",

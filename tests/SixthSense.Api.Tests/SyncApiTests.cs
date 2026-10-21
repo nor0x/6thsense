@@ -115,6 +115,21 @@ public sealed class SyncApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Nested_folders_can_be_renamed_and_deleted_by_their_escaped_id()
+    {
+        var outer = (await (await Send(HttpMethod.Post, "/folders", JsonContent.Create(new { parentId = FileTree.RootId, name = "Trip" }))).Content.ReadFromJsonAsync<SyncItem>())!;
+        var inner = (await (await Send(HttpMethod.Post, "/folders", JsonContent.Create(new { parentId = outer.Id, name = "Receipts" }))).Content.ReadFromJsonAsync<SyncItem>())!;
+        Assert.Contains('/', inner.Id);
+
+        // Clients escape ids; "/" arrives as %2F, which ASP.NET Core leaves encoded.
+        var renamed = await Send(HttpMethod.Patch, "/items/" + Uri.EscapeDataString(inner.Id), JsonContent.Create(new { name = "Bills" }));
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        var bills = (await renamed.Content.ReadFromJsonAsync<SyncItem>())!;
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, "/items/" + Uri.EscapeDataString(bills.Id))).StatusCode);
+        Assert.DoesNotContain((await TreeAsync()).Items, i => i.Id == bills.Id);
+    }
+
+    [Fact]
     public async Task Tree_supports_etags_and_wait_reports_changes()
     {
         var tree = await TreeAsync();

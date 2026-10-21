@@ -21,6 +21,7 @@ Secrets (the Resend and AI keys) only ever go into environment variables or a se
 | `SIXTHSENSE_Hosted__UsersFile` | `data/users.db` (`/data/users.db` in the image) | yes | [`UserDirectory.cs:34`](../src/api/Hosting/UserDirectory.cs#L34): SQLite file with accounts, API-key hashes and pending sign-in tokens | Fixed path on persistent storage. On MonsterASP: `../data/users.db`. |
 | `SIXTHSENSE_Hosted__KeysDir` | `data/keys` (`/data/keys` in the image) | yes | [`HostedAuth.cs:56`](../src/api/Hosting/HostedAuth.cs#L56): ASP.NET Data Protection keys that encrypt session cookies. Losing them signs everyone out. | Fixed path on persistent storage. On MonsterASP: `../data/keys`. |
 | `SIXTHSENSE_Storage__Root` | `data/users` (`/data/users` in the image) | yes | [`KnowledgeFileRegistry.cs:42`](../src/core/SixthSense.Core/Storage/KnowledgeFileRegistry.cs#L42): one knowledge file `<userId>.db` per user | Fixed path on persistent storage. On MonsterASP: `../data/users`. |
+| `SIXTHSENSE_Hosted__DownloadsDir` | `data/downloads` (`/data/downloads` in the image) | no | [`AppFactory.cs`](../src/api/Hosting/AppFactory.cs) `MapDownloads`: served at `/downloads` for the [download page](#downloads) | A folder the release workflow (or you) can upload to. On MonsterASP: `../downloads`. Created at startup if it's missing. |
 
 Relative paths are resolved against the working directory (`/app` in the image, `wwwroot` on MonsterASP). In the image that folder is not persistent, and the app user can't write to it.
 
@@ -116,6 +117,7 @@ The workflow writes two files into the release:
 | `Storage:Root` | `../data/users` | Knowledge files, one per user |
 | `Hosted:UsersFile` | `../data/users.db` | Accounts, API-key hashes, sign-in tokens |
 | `Hosted:KeysDir` | `../data/keys` | Cookie keys. Losing them signs everyone out. |
+| `Hosted:DownloadsDir` | `../downloads` | The desktop and command-line builds for [/download](#downloads) |
 | `Hosted:TrustProxy` | `false` | IIS terminates TLS itself, so there is no proxy to trust |
 
 Relative paths resolve against `wwwroot`, so the data sits in a `data` folder next to it, where deploys never touch it. Back it up over SFTP. If the site can't write there (startup fails with *access denied*), set the three paths to `App_Data/...` in the secret instead; IIS never serves that folder and the upload doesn't delete it.
@@ -144,6 +146,19 @@ Get-Content -Raw appsettings.MonsterASP.json | gh secret set APPSETTINGS_PRODUCT
 ```
 
 The next deploy picks up the change. The first run creates the `production` environment; under **Settings** → *Environments* you can add required reviewers there, if a push to `main` shouldn't go live without approval.
+
+### Downloads
+
+The download page (`/download`, `download.html` in `src/app/sixthsense`) links to the builds in `Hosted:DownloadsDir`, served at `/downloads`. The repository is private, so its GitHub releases can't be downloaded by visitors.
+
+[`release.yml`](../.github/workflows/release.yml) fills the folder: pushing a tag `v*` builds the desktop app and the command-line app, creates the GitHub release, and its *downloads* job uploads the archives over SFTP to `/downloads` (next to `/wwwroot` and `/data`) with the same `MONSTERASP_*` secrets as the deploy. It uploads the archives first, then `latest.json`, which the page reads, and then removes the previous release's archives. Without the secrets the job only writes `latest.json` into its log.
+
+```json
+{ "version": "1.2.0", "published": "2026-10-20T15:00:00Z",
+  "files": [{ "file": "sixthsense-desktop-v1.2.0-win-x64.zip", "size": 90177536, "sha256": "06e5…" }] }
+```
+
+The page recognises a build by its file name: `sixthsense-desktop-<tag>-<rid>.zip` is the desktop app, `sixthsense-<tag>-<rid>.zip|tar.gz` the command-line app (`<rid>`: `win-x64`, `osx-arm64`, `linux-x64`, …). A platform appears as soon as a release contains it (the Mac app, for example). Self-hosted, put the same files and a `latest.json` into the folder yourself.
 
 ### When the site doesn't start
 
