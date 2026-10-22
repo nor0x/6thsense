@@ -61,6 +61,9 @@
   <button class="nav ghost" class:is-active={app.view === 'skills'} title="Agent Skills your agents can install from here" onclick={() => app.setView('skills')}>
     <span class="icon">✦</span>Skills
   </button>
+  <button class="nav ghost" class:is-active={app.view === 'mcp'} title="Your own MCP servers: SixthSense passes them on to your agents" onclick={() => app.setView('mcp')}>
+    <span class="icon">⌘</span>MCP servers
+  </button>
 
   <div class="section muted small">Recent</div>
   <div class="recent">

@@ -6,9 +6,10 @@ const WELCOME_KEY = 'sixthsense.welcomeSeen'
 
 /**
  * 'activity' (what agents did) and 'dev' (raw database contents) are reached from the sidebar footer, 'skills' (the user's
- * Agent Skills) and 'connectors' (connected services) from their own sidebar sections; none of them are in the main views list.
+ * Agent Skills), 'mcp' (their MCP servers) and 'connectors' (connected services) from their own sidebar sections; none of
+ * them are in the main views list.
  */
-export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'skills' | 'connectors' | 'activity' | 'dev'
+export type ViewName = 'folders' | 'topics' | 'graph' | 'canvas' | 'skills' | 'mcp' | 'connectors' | 'activity' | 'dev'
 export const VIEWS: { id: ViewName; label: string; hint: string }[] = [
   { id: 'folders', label: 'Explorer', hint: 'Explorer tree that adapts to your topics' },
   { id: 'topics', label: 'Topics', hint: 'Nested topic clusters' },
@@ -112,18 +113,21 @@ class AppState {
     try { this.connectors = await api.connectors() } catch { /* older server: no connectors */ }
   }
 
-  /** Back from a service's sign-in page: /?connected=<id>#/connectors or /?connector_error=<message>#/connectors. */
+  /**
+   * Back from a sign-in page: a connected service (/?connected=<id> or ?connector_error=<message>, #/connectors) or an MCP
+   * server (/?mcp_signed_in=<id> or ?mcp_error=<message>, #/mcp).
+   */
   private readConnectorReturn() {
     const params = new URLSearchParams(location.search)
-    const connected = params.get('connected')
-    const error = params.get('connector_error')
-    if (connected === null && error === null) return
-    params.delete('connected')
-    params.delete('connector_error')
+    const [connected, error, signedIn, mcpError] = ['connected', 'connector_error', 'mcp_signed_in', 'mcp_error'].map(k => params.get(k))
+    if (connected === null && error === null && signedIn === null && mcpError === null) return
+    for (const k of ['connected', 'connector_error', 'mcp_signed_in', 'mcp_error']) params.delete(k)
     const search = params.toString()
     history.replaceState(null, '', location.pathname + (search ? `?${search}` : '') + location.hash)
     if (error) this.notify(`Couldn't connect: ${error}`)
-    else this.notify('Connected. Search it below, or ask your agents to.')
+    else if (connected !== null) this.notify('Connected. Search it below, or ask your agents to.')
+    else if (mcpError) this.notify(`Couldn't sign in: ${mcpError}`)
+    else this.notify('Signed in. Its tools are now available to your agents.')
   }
 
   setView(view: ViewName) {
@@ -207,7 +211,7 @@ class AppState {
 
   private readHash() {
     const [, view, note] = location.hash.split('/')
-    if (view === 'dev' || view === 'activity' || view === 'skills' || view === 'connectors' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
+    if (view === 'dev' || view === 'activity' || view === 'skills' || view === 'mcp' || view === 'connectors' || VIEWS.some(v => v.id === view)) this.view = view as ViewName
     this.selectedNoteId = note || null
   }
 

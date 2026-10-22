@@ -93,6 +93,23 @@ Personal Microsoft accounts (Outlook.com, Hotmail, Live, OneDrive personal) work
    { "Connectors": { "Microsoft": { "ClientId": "00000000-0000-0000-0000-000000000000" } } }
    ```
 
+## MCP gateway
+
+Users add their own MCP servers under **MCP servers** ([readme](../readme.md#mcp-servers-gateway)); they are stored with their connections ([`McpServerStore.cs`](../src/core/SixthSense.Core/Gateway/McpServerStore.cs), in `Connectors:File`) and run by [`McpGateway.cs`](../src/api/Gateway/McpGateway.cs).
+
+| Environment variable | Default | Notes |
+|---|---|---|
+| `SIXTHSENSE_Gateway__MaxServers` | `25` | Servers per user |
+| `SIXTHSENSE_Gateway__AllowPrivateNetworks` | `true` locally, `false` hosted | Hosted servers refuse to connect to loopback, private, link-local (cloud metadata) and other non-public addresses, checked after DNS on every connection and redirect. Only set it to `true` on a server whose network has nothing to protect |
+| `SIXTHSENSE_Gateway__CallTimeoutSeconds` | `120` | Longest a forwarded tool call may take |
+| `SIXTHSENSE_Gateway__IdleMinutes` | `10` | Connections (and local servers' processes) unused this long are closed |
+
+Local commands (stdio servers) only run with `sixthsense serve` and `sixthsense mcp`, never when hosted. They start with the user's environment plus the variables they entered, so the tools they need (`npx`, `uvx`, `docker`, …) must be on the `PATH`.
+
+OAuth sign-ins register SixthSense with the server's authorization server (dynamic client registration) under the redirect URI `<PublicUrl>/api/v1/mcp-servers/oauth/callback` (`http://localhost:<port>/…` locally). Servers that don't support registration need a pre-registered client: enter its id (and secret) under *Advanced* when adding the server.
+
+`Connectors:KeysDir` sets where the local Data Protection keys go (default `~/.sixthsense/keys`).
+
 ## Activity log
 
 What agents (MCP, API keys) and the AI provider did with a user's knowledge is recorded in that user's knowledge file ([`ActivityLog.cs`](../src/core/SixthSense.Core/Storage/ActivityLog.cs)) and shown under **Activity** in the app. Old entries are pruned automatically.

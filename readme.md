@@ -118,7 +118,7 @@ API used by both clients (item ids are escaped; skill items have ids starting wi
 
 ## Agents
 
-MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `delete_note`, `import_file`, `list_files`, `get_file`, for [skills](#skills) `list_skills`, `get_skill`, `save_skill`, `delete_skill`, `download_skills`, and for [connected services](#connectors) `list_connections`, `search_connected`, `read_connected`, `save_connected`.
+MCP tools: `search_knowledge`, `read_note`, `list_topics`, `explore_entity`, `remember`, `update_note`, `delete_note`, `import_file`, `list_files`, `get_file`, for [skills](#skills) `list_skills`, `get_skill`, `save_skill`, `delete_skill`, `download_skills`, for [connected services](#connectors) `list_connections`, `search_connected`, `read_connected`, `save_connected`, and for [your MCP servers](#mcp-servers-gateway) `list_mcp_servers`, `call_mcp_tool` plus their own tools as `<server>__<tool>`.
 
 - `import_file` adds a whole file (PDF, DOCX, XLSX, PPTX, images, … — see Import) either by local `path` (`serve` / stdio `mcp` only) or as `fileName` + `contentBase64` (max 25 MB; works hosted too). `replace: true` updates a previous import of the same file name. Agents saving files they made (a chart, an HTML page, a slide deck) pass a `description`, so no vision model has to work out what the file is.
 - `delete_note` permanently removes a note or imported file (by id, title or file name), with its original file, chunks and entities nothing else mentions.
@@ -150,6 +150,20 @@ Agents manage them over MCP and install them where they are read:
 **Download all** (or `GET /api/v1/export/skills`) is a zip with a folder per skill, ready to unzip into `~/.agents/skills`. With the [desktop folder](#desktop-folder-windows--macos), they are also in its `Skills` folder.
 
 API: `GET|POST /api/v1/skills`, `GET|PUT|DELETE /skills/{name}` (`{ "name", "description", "instructions", "skillMd", "files": [{ "path", "content" | "contentBase64" }], "deleteFiles" }`), `GET /skills/{name}/files/{path}`, `GET /skills/{name}/download` (zip), `POST /skills/import` (multipart `files`, optional `paths` with each file's relative path, `?replace=true` to overwrite skills with the same name).
+
+### MCP servers (gateway)
+
+**MCP servers** (sidebar, under Agents) puts the MCP servers you use behind SixthSense, so every agent connected to SixthSense can use them too, with one connection and without their credentials. Add a server by its URL (Streamable HTTP or SSE) or, when SixthSense runs on your computer, by the command that starts it (stdio, e.g. `npx -y @scope/server`). It signs in with:
+
+- **nothing**, **headers** (an API key or `Authorization: Bearer …`), or
+- **its own sign-in**: OAuth as the MCP spec describes it (discovery, dynamic client registration, PKCE). You sign in once in the browser; SixthSense keeps and refreshes the tokens, or
+- **your Microsoft 365 connection** ([Connectors](#connectors)): its access token goes to the server as bearer (HTTP) or in an environment variable (a local command, `MS365_MCP_OAUTH_TOKEN` by default). That's how you bring your own Microsoft Graph MCP server, e.g. Softeria's [ms-365-mcp-server](https://github.com/Softeria/ms-365-mcp-server) (`npx -y @softeria/ms-365-mcp-server`, or `--http 3000` and `http://localhost:3000/mcp`), on top of the built-in connector. The server can do what the connection's permissions allow.
+
+Agents see the tools next to SixthSense's own as `<server>__<tool>` (e.g. `github__create_issue`, at most 64 characters), labelled with the server's name. A server with many tools can be **on demand** instead: its tools stay out of the list, and agents find them with `list_mcp_servers` (`server` shows their input schemas) and call them with `call_mcp_tool`. Single tools can be turned off. Calls run as you, show up in [Activity](#activity) and come back as the server returns them; failures come back as tool errors the agent can read (and show on the server's page, with a local server's last output).
+
+Servers are per user and kept in `connections.db` like connections (headers, environment variables and OAuth tokens encrypted, never in a knowledge file). Connections stay open while used and close after 10 idle minutes (local servers' processes stop). When hosted, servers can only be remote (`https://`), and SixthSense refuses to connect to private networks (localhost, 10.x, 169.254.x, …), checked after DNS on every connection; managing them needs a browser session, API keys only use them.
+
+API: `GET|POST /api/v1/mcp-servers`, `PUT|DELETE /mcp-servers/{id}` (`{ "name", "id", "transport": "Http"|"Stdio", "url", "command", "args", "auth": "None"|"Headers"|"OAuth"|"Microsoft", "headers", "env", "exposure": "Tools"|"OnDemand", … }`; on change an empty header or variable value keeps the stored one), `PUT /mcp-servers/{id}/tools` (`{ "disabled": [...] }`), `POST /mcp-servers/{id}/refresh`, `POST /mcp-servers/{id}/sign-in` (→ `{ "url" }`).
 
 ### Activity
 

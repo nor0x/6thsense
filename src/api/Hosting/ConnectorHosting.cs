@@ -32,7 +32,7 @@ public static class ConnectorHosting
         {
             var keys = builder.Services.AddDataProtection()
                 .SetApplicationName("sixthsense")
-                .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(LocalDirectory, "keys")));
+                .PersistKeysToFileSystem(new DirectoryInfo(builder.Configuration["Connectors:KeysDir"] is { Length: > 0 } dir ? dir : Path.Combine(LocalDirectory, "keys")));
             if (OperatingSystem.IsWindows()) keys.ProtectKeysWithDpapi();
         }
         builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
