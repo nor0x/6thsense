@@ -2,6 +2,7 @@ using System.CommandLine;
 using SixthSense.Core;
 using SixthSense.Core.Ingest;
 using SixthSense.Core.Storage;
+using SixthSense.Gateway;
 using SixthSense.Hosting;
 using SixthSense.Mcp;
 
@@ -46,7 +47,9 @@ mcp.SetAction(async (parse, ct) =>
     builder.Services.AddSingleton<IUserContext, LocalUserContext>();
     builder.Services.AddScoped<CurrentKnowledge>();
     builder.AddConnectorHosting(local: true);
-    builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<KnowledgeTools>().WithTools<SkillTools>().WithTools<ConnectorTools>().WithActivityLog();
+    builder.Services.AddGateway();
+    builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<KnowledgeTools>().WithTools<SkillTools>().WithTools<ConnectorTools>()
+        .WithGateway().WithActivityLog();
     await builder.Build().RunAsync(ct);
     return 0;
 });

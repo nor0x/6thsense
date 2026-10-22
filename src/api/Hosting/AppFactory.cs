@@ -8,6 +8,7 @@ using SixthSense.Core;
 using SixthSense.Core.Ingest;
 using SixthSense.Core.Storage;
 using SixthSense.Endpoints;
+using SixthSense.Gateway;
 using SixthSense.Mcp;
 
 namespace SixthSense.Hosting;
@@ -53,7 +54,9 @@ public static class AppFactory
         builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 
         builder.AddConnectorHosting(local);
-        builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<KnowledgeTools>().WithTools<SkillTools>().WithTools<ConnectorTools>().WithActivityLog();
+        builder.Services.AddGateway();
+        builder.Services.AddMcpServer().WithHttpTransport(o => o.Stateless = true).WithTools<KnowledgeTools>().WithTools<SkillTools>().WithTools<ConnectorTools>()
+            .WithGateway().WithActivityLog();
 
         if (local)
         {
@@ -87,6 +90,7 @@ public static class AppFactory
         var api = app.MapKnowledgeApi();
         var activity = api.MapActivityApi();
         var connectorAccount = api.MapConnectorApi();
+        var gateway = api.MapGatewayApi();
         var mcpEndpoint = app.MapMcp("/mcp");
         if (!local)
         {
@@ -96,6 +100,8 @@ public static class AppFactory
             activity.RequireAuthorization(HostedAuth.SessionOnly);
             // Connecting and disconnecting services is for the user in the browser; agents (API keys) only read and save.
             connectorAccount.RequireAuthorization(HostedAuth.SessionOnly);
+            // The user's MCP servers hold their credentials for other services: managed from the browser only. Agents use them through /mcp.
+            gateway.RequireAuthorization(HostedAuth.SessionOnly);
             api.RequireAuthorization();
             mcpEndpoint.RequireAuthorization();
         }

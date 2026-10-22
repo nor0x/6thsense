@@ -16,6 +16,7 @@
   import ActivityView from './lib/views/ActivityView.svelte'
   import ConnectorsView from './lib/views/ConnectorsView.svelte'
   import SkillsView from './lib/views/SkillsView.svelte'
+  import McpServersView from './lib/views/McpServersView.svelte'
 
   const WIDTH_KEY = 'sixthsense.panelWidth'
   let panelWidth = $state(readWidth())
@@ -27,7 +28,7 @@
 
   onMount(() => { app.init() })
 
-  const viewLabel = $derived(VIEWS.find(v => v.id === app.view)?.label ?? ({ dev: 'Developer', activity: 'Activity', skills: 'Skills', connectors: 'Connectors' } as Record<string, string>)[app.view])
+  const viewLabel = $derived(VIEWS.find(v => v.id === app.view)?.label ?? ({ dev: 'Developer', activity: 'Activity', skills: 'Skills', mcp: 'MCP servers', connectors: 'Connectors' } as Record<string, string>)[app.view])
 
   function onKey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); app.paletteOpen = !app.paletteOpen }
@@ -117,6 +118,7 @@
         {:else if app.view === 'activity'}<ActivityView />
         {:else if app.view === 'connectors'}<ConnectorsView />
         {:else if app.view === 'skills'}<SkillsView />
+        {:else if app.view === 'mcp'}<McpServersView />
         {:else}<CanvasView />{/if}
       </div>
       <AskDrawer />

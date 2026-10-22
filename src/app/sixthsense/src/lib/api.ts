@@ -148,6 +148,27 @@ export interface ExternalItemContent { item: ExternalItem; markdown: string }
 export interface SaveResult { ref: string; noteId: Guid | null; title: string | null; error: string | null; updated: boolean }
 export interface ConnectorQuery { q?: string; source?: string | null; since?: string | null; until?: string | null; top?: number; cursor?: string | null }
 
+// ---- the user's own MCP servers, behind SixthSense's MCP endpoint
+export type McpTransport = 'Http' | 'Stdio'
+export type McpAuth = 'None' | 'Headers' | 'OAuth' | 'Microsoft'
+export type McpExposure = 'Tools' | 'OnDemand'
+export interface McpToolView { name: string; exposedAs: string; title: string | null; description: string | null; enabled: boolean; readOnly: boolean | null; destructive: boolean | null }
+/** status: ready, off, error, signin (needs an OAuth sign-in) or new (not listed yet). Header and env values are never sent back. */
+export interface McpServerView {
+  id: string; name: string; transport: McpTransport; url: string | null; command: string | null; args: string[]; workingDirectory: string | null
+  auth: McpAuth; tokenEnvVar: string | null; oAuthClientId: string | null; oAuthScopes: string | null; hasOAuthClientSecret: boolean; signedIn: boolean
+  enabled: boolean; exposure: McpExposure; headerNames: string[]; envNames: string[]
+  tools: McpToolView[]; toolsUtc: string | null; status: 'ready' | 'off' | 'error' | 'signin' | 'new'; lastError: string | null; createdUtc: string; updatedUtc: string
+}
+export interface McpServersResponse { localCommands: boolean; servers: McpServerView[] }
+/** On change, an empty header / env value keeps the stored one; names left out are removed. */
+export interface McpServerInput {
+  name: string; id?: string | null; transport: McpTransport; url?: string | null; command?: string | null; args?: string[]; workingDirectory?: string | null
+  auth: McpAuth; headers?: Record<string, string>; env?: Record<string, string>; tokenEnvVar?: string | null
+  oAuthClientId?: string | null; oAuthClientSecret?: string | null; oAuthScopes?: string | null
+  enabled: boolean; exposure: McpExposure
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
@@ -253,6 +274,15 @@ export const api = {
     request<SaveResult[]>('POST', '/connectors/save', { refs, folderPath: folderPath || null }),
   /** Replaces a saved note's text with the current version from its source. */
   refreshFromSource: (id: Guid) => request<Note>('POST', `/notes/${id}/refresh`),
+
+  mcpServers: () => request<McpServersResponse>('GET', '/mcp-servers'),
+  addMcpServer: (input: McpServerInput) => request<McpServerView>('POST', '/mcp-servers', input),
+  updateMcpServer: (id: string, input: McpServerInput) => request<McpServerView>('PUT', `/mcp-servers/${id}`, input),
+  setMcpTools: (id: string, disabled: string[]) => request<McpServerView>('PUT', `/mcp-servers/${id}/tools`, { disabled }),
+  refreshMcpServer: (id: string) => request<McpServerView>('POST', `/mcp-servers/${id}/refresh`),
+  deleteMcpServer: (id: string) => request<void>('DELETE', `/mcp-servers/${id}`),
+  /** Starts the server's OAuth sign-in; null url: the stored sign-in still works. */
+  signInMcpServer: (id: string) => request<{ url: string | null }>('POST', `/mcp-servers/${id}/sign-in`),
 
   // hosted mode: API keys for agents / MCP clients
   apiKeys: () => request<ApiKeyInfo[]>('GET', '/keys'),

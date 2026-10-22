@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using SixthSense.Core.AI;
 using SixthSense.Core.Answering;
 using SixthSense.Core.Connectors;
+using SixthSense.Core.Gateway;
 using SixthSense.Core.Ingest;
 using SixthSense.Core.Retrieval;
 using SixthSense.Core.Storage;
@@ -39,6 +40,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ConnectionStore>();
         services.AddSingleton<IConnector, MicrosoftGraphConnector>();
         services.AddSingleton<ConnectorService>();
+
+        // MCP servers users add to their gateway (the host runs the connections, see McpGateway).
+        services.Configure<GatewayOptions>(configuration.GetSection("Gateway"));
+        services.AddSingleton<McpServerStore>();
         return services;
     }
 }

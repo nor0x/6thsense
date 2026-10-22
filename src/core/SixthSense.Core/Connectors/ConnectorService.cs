@@ -41,6 +41,13 @@ public sealed class ConnectorService(
 
     public Connection? GetConnection(string userKey, string connectorId) => connections.Get(userKey, connectorId)?.Connection;
 
+    /// <summary>
+    /// A valid access token of the user's connection (refreshed when needed), for passing on to an MCP server the user
+    /// chose to give it to (see the MCP gateway).
+    /// </summary>
+    public Task<string> GetAccessTokenAsync(string userKey, string connectorId, CancellationToken ct) =>
+        AccessTokenAsync(userKey, Require(connectorId), null, ct);
+
     // ------------------------------------------------------------------ connecting
 
     /// <summary>The URL to send the user to; <paramref name="state"/> comes back to the callback unchanged.</summary>

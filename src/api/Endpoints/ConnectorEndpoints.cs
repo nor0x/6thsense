@@ -130,12 +130,21 @@ public static class ConnectorEndpoints
     /// </summary>
     private static (string RedirectUri, string ReturnTo) Urls(HttpContext http, IConnector connector, bool local, IWebHostEnvironment env)
     {
+        var (origin, redirectBase) = Origins(http, local, env);
+        return (connector.ConfiguredRedirectUri ?? $"{redirectBase}/api/v1/connectors/{connector.Id}/callback", origin);
+    }
+
+    /// <summary>
+    /// Where the user's browser is (to send them back to), and the base of OAuth redirect URIs (127.0.0.1 as localhost, the
+    /// form sign-in services accept for loopback redirects). Shared with the MCP gateway's sign-ins.
+    /// </summary>
+    internal static (string Origin, string RedirectBase) Origins(HttpContext http, bool local, IWebHostEnvironment env)
+    {
         var origin = !local
             ? AuthEndpoints.BaseUrl(http.RequestServices.GetRequiredService<IOptions<HostedOptions>>().Value, env, http.Request)
             : env.IsDevelopment() && http.Request.Headers.Origin.ToString() is { Length: > 0 } page ? page
             : $"{http.Request.Scheme}://{http.Request.Host}";
-        var redirectBase = local ? origin.Replace("://127.0.0.1", "://localhost", StringComparison.Ordinal) : origin;
-        return (connector.ConfiguredRedirectUri ?? $"{redirectBase}/api/v1/connectors/{connector.Id}/callback", origin);
+        return (origin, local ? origin.Replace("://127.0.0.1", "://localhost", StringComparison.Ordinal) : origin);
     }
 
     private static IResult Back(string origin, string? connected, string? error) => Results.Redirect(error is null
