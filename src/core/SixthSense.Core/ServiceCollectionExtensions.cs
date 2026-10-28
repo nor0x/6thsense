@@ -23,7 +23,8 @@ public static class ServiceCollectionExtensions
         services.Configure<ActivityOptions>(configuration.GetSection("Activity"));
 
         services.AddSingleton<KnowledgeFileRegistry>();
-        services.AddSingleton(sp => AiServices.Create(sp.GetRequiredService<IOptions<AiOptions>>(), sp.GetRequiredService<ILogger<AiServices>>()));
+        services.AddSingleton(sp => AiServices.Create(sp.GetRequiredService<IOptions<AiOptions>>(), sp.GetRequiredService<ILogger<AiServices>>(),
+            local: !string.IsNullOrEmpty(sp.GetRequiredService<IOptions<StorageOptions>>().Value.LocalFile)));
         services.AddSingleton<MarkdownChunker>();
         services.AddSingleton<TopicService>();
         services.AddSingleton<PlacementService>();

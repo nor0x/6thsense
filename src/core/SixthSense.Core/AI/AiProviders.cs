@@ -2,6 +2,7 @@ using System.ClientModel;
 using Anthropic;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OpenAI;
@@ -16,6 +17,8 @@ public enum AiProvider
     AzureFoundry,
     OpenRouter,
     Ollama,
+    /// <summary>Embeddings only: the built-in EmbeddingGemma model, run in-process (see <see cref="LocalEmbeddingGenerator"/>).</summary>
+    Local,
 }
 
 public class AiEndpointOptions
@@ -51,7 +54,8 @@ public sealed class AiOptions
 /// <summary>
 /// The configured chat model, embedding generator and vision model. Any can be absent; SixthSense degrades
 /// gracefully (no embeddings → keyword search only, no chat → no entity extraction / topic naming,
-/// no vision → images and scans are filed by name until a vision model is configured).
+/// no vision → images and scans are filed by name until a vision model is configured). Locally, embeddings without
+/// an API key use the built-in model instead.
 /// </summary>
 public sealed class AiServices
 {
@@ -75,31 +79,61 @@ public sealed class AiServices
         VisionSettings = visionSettings ?? new VisionOptions();
     }
 
-    public static AiServices Create(IOptions<AiOptions> options, ILogger<AiServices> logger)
+    /// <summary>
+    /// Embeds a search query. Null without embeddings, or while the built-in model is still being downloaded: searches
+    /// don't wait minutes for it and use keywords only meanwhile.
+    /// </summary>
+    public async Task<float[]?> EmbedQueryAsync(string query, CancellationToken ct = default)
+    {
+        if (Embeddings is not { } emb) return null;
+        var builtIn = emb.GetService<LocalEmbeddingGenerator>();
+        if (builtIn is { IsReady: false }) return null;
+        // Only the built-in model distinguishes queries; other providers get no unknown options.
+        return (await emb.GenerateVectorAsync(query, builtIn is null ? null : LocalEmbeddingGenerator.QueryOptions, ct)).ToArray();
+    }
+
+    /// <param name="local">Local mode (serve, mcp, reindex): embeddings fall back to the built-in model.</param>
+    public static AiServices Create(IOptions<AiOptions> options, ILogger<AiServices> logger, bool local = false)
     {
         var o = options.Value;
         IChatClient? chat = null, vision = null;
         IEmbeddingGenerator<string, Embedding<float>>? embeddings = null;
         try { chat = CreateChat(o.Chat); }
         catch (Exception ex) { logger.LogError(ex, "Could not create chat client for {Provider}", o.Chat.Provider); }
-        try { embeddings = CreateEmbeddings(o.Embeddings); }
-        catch (Exception ex) { logger.LogError(ex, "Could not create embedding generator for {Provider}", o.Embeddings.Provider); }
+        var emb = EffectiveEmbeddings(o.Embeddings, local);
+        if (emb != o.Embeddings)
+            logger.LogInformation("No API key for {Provider} embeddings, using the built-in {Model} model", o.Embeddings.Provider, emb.Model);
+        try { embeddings = CreateEmbeddings(emb, logger); }
+        catch (Exception ex) { logger.LogError(ex, "Could not create embedding generator for {Provider}", emb.Provider); }
         var ownVision = o.Vision.Enabled && o.Vision.Provider != AiProvider.None;
         try { if (ownVision) vision = CreateChat(o.Vision); }
         catch (Exception ex) { logger.LogError(ex, "Could not create vision client for {Provider}", o.Vision.Provider); }
 
         // Every call is logged to the activity of the knowledge it was made for (see AiActivity).
         if (chat is not null) chat = new ActivityChatClient(chat, $"{o.Chat.Provider}:{o.Chat.Model}");
-        if (embeddings is not null) embeddings = new ActivityEmbeddingGenerator(embeddings, $"{o.Embeddings.Provider}:{o.Embeddings.Model}");
+        if (embeddings is not null) embeddings = new ActivityEmbeddingGenerator(embeddings, $"{emb.Provider}:{emb.Model}");
         if (vision is not null) vision = new ActivityChatClient(vision, $"{o.Vision.Provider}:{o.Vision.Model}");
         else if (!ownVision && o.Vision.Enabled) vision = chat;
         var (visionProvider, visionModel) = ownVision ? (o.Vision.Provider, o.Vision.Model) : (o.Chat.Provider, o.Chat.Model);
 
         logger.LogInformation("AI chat: {ChatProvider} {ChatModel}; embeddings: {EmbProvider} {EmbModel}; vision: {VisionProvider} {VisionModel}",
-            chat is null ? "disabled" : o.Chat.Provider, o.Chat.Model, embeddings is null ? "disabled" : o.Embeddings.Provider, o.Embeddings.Model,
+            chat is null ? "disabled" : o.Chat.Provider, o.Chat.Model, embeddings is null ? "disabled" : emb.Provider, emb.Model,
             vision is null ? "disabled" : visionProvider, visionModel);
-        return new AiServices(chat, chat is null ? null : o.Chat.Model, embeddings, embeddings is null ? null : $"{o.Embeddings.Provider}:{o.Embeddings.Model}",
+        return new AiServices(chat, chat is null ? null : o.Chat.Model, embeddings, embeddings is null ? null : $"{emb.Provider}:{emb.Model}",
             vision, $"{visionProvider}:{visionModel}", o.Vision);
+    }
+
+    /// <summary>
+    /// The embeddings to use: as configured, or locally the built-in model when the configured provider needs an API key
+    /// and has none (the default OpenAI settings without a key). Provider None switches embeddings off everywhere.
+    /// </summary>
+    internal static AiEndpointOptions EffectiveEmbeddings(AiEndpointOptions o, bool local)
+    {
+        if (o.Provider == AiProvider.Local && string.IsNullOrWhiteSpace(o.Model))
+            return new AiEndpointOptions { Provider = AiProvider.Local, Model = LocalModel.Default.Name, Endpoint = o.Endpoint };
+        var needsKey = o.Provider is AiProvider.OpenAI or AiProvider.AzureFoundry or AiProvider.OpenRouter or AiProvider.Anthropic;
+        if (!local || !needsKey || !string.IsNullOrWhiteSpace(o.ApiKey)) return o;
+        return new AiEndpointOptions { Provider = AiProvider.Local, Model = LocalModel.Default.Name };
     }
 
     public static IChatClient? CreateChat(AiEndpointOptions o)
@@ -107,14 +141,16 @@ public sealed class AiServices
         if (o.Provider == AiProvider.None || string.IsNullOrWhiteSpace(o.Model)) return null;
         return o.Provider switch
         {
+            AiProvider.Local => throw new NotSupportedException("The Local provider only offers embeddings; configure another provider for chat and vision."),
             AiProvider.Anthropic => new AnthropicClient { ApiKey = Require(o.ApiKey, "Anthropic API key") }.AsIChatClient(o.Model),
             AiProvider.Ollama => new OllamaApiClient(new Uri(o.Endpoint ?? "http://localhost:11434"), o.Model),
             _ => OpenAiCompatible(o).GetChatClient(o.Model).AsIChatClient(),
         };
     }
 
-    public static IEmbeddingGenerator<string, Embedding<float>>? CreateEmbeddings(AiEndpointOptions o)
+    public static IEmbeddingGenerator<string, Embedding<float>>? CreateEmbeddings(AiEndpointOptions o, ILogger? logger = null)
     {
+        if (o.Provider == AiProvider.Local) return CreateLocal(o, logger);
         if (o.Provider == AiProvider.None || string.IsNullOrWhiteSpace(o.Model)) return null;
         return o.Provider switch
         {
@@ -122,6 +158,13 @@ public sealed class AiServices
             AiProvider.Ollama => new OllamaApiClient(new Uri(o.Endpoint ?? "http://localhost:11434"), o.Model),
             _ => OpenAiCompatible(o).GetEmbeddingClient(o.Model).AsIEmbeddingGenerator(),
         };
+    }
+
+    private static LocalEmbeddingGenerator CreateLocal(AiEndpointOptions o, ILogger? logger)
+    {
+        var model = LocalModel.Find(o.Model)
+            ?? throw new NotSupportedException($"The Local provider runs {string.Join(" or ", LocalModel.All.Select(m => m.Name))}, not {o.Model}.");
+        return new LocalEmbeddingGenerator(new LocalModelSource(model, o.Endpoint), logger ?? NullLogger.Instance);
     }
 
     /// <summary>OpenAI, OpenRouter and Azure AI Foundry (v1 endpoint) all speak the OpenAI protocol.</summary>

@@ -47,9 +47,7 @@ public sealed class HybridRetriever(AiServices ai)
         var s = await store.GetSnapshotAsync(ct);
         var query = request.Query.Trim();
         var topK = Math.Clamp(request.TopK, 1, 50);
-        float[]? queryVector = null;
-        if (ai.Embeddings is { } emb && query.Length > 0)
-            queryVector = (await emb.GenerateVectorAsync(query, cancellationToken: ct)).ToArray();
+        var queryVector = query.Length > 0 ? await ai.EmbedQueryAsync(query, ct) : null;
 
         // Scoped to specific notes: global topic summaries don't apply, retrieve within the scope only.
         if (request.NoteIds is { Count: > 0 } ids)

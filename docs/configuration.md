@@ -36,16 +36,18 @@ Relative paths are resolved against the working directory (`/app` in the image, 
 
 Chat, embeddings and vision are configured separately ([`AiProviders.cs`](../src/core/SixthSense.Core/AI/AiProviders.cs)). If one is missing or broken, the error is logged and that part is switched off: no embeddings means keyword search only, no chat means no entity extraction, topic names or answers, and no vision means images and scanned pages are filed by name only. Startup logs a line like `AI chat: OpenAI gpt-6-luna; embeddings: disabled; vision: OpenAI gpt-6-luna`. Check it after deploying.
 
+Locally (`serve`, `mcp`, `reindex`, the desktop app), embeddings without an API key use the [built-in model](#built-in-embeddings) instead of switching off.
+
 | Environment variable | Default | Used in | Where to get the value |
 |---|---|---|---|
 | `SIXTHSENSE_Ai__Chat__Provider` | `OpenAI` | [`AiProviders.cs:105`](../src/core/SixthSense.Core/AI/AiProviders.cs#L105) | One of `OpenAI`, `Anthropic`, `AzureFoundry`, `OpenRouter`, `Ollama`, `None` |
 | `SIXTHSENSE_Ai__Chat__Model` | `gpt-6-luna` | same | Model id from the provider. For Azure Foundry, use the *deployment name*. |
 | `SIXTHSENSE_Ai__Chat__ApiKey` | empty | [`AiProviders.cs:110`](../src/core/SixthSense.Core/AI/AiProviders.cs#L110), [`:138`](../src/core/SixthSense.Core/AI/AiProviders.cs#L138) | See the table below. **Required for every provider except Ollama.** |
 | `SIXTHSENSE_Ai__Chat__Endpoint` | – | [`AiProviders.cs:130`](../src/core/SixthSense.Core/AI/AiProviders.cs#L130) | Only for `AzureFoundry` (required), `Ollama`, or an OpenAI-compatible proxy. Leave it unset otherwise; an empty string is not valid. |
-| `SIXTHSENSE_Ai__Embeddings__Provider` | `OpenAI` | [`AiProviders.cs:116`](../src/core/SixthSense.Core/AI/AiProviders.cs#L116) | As for chat, but `Anthropic` has no embeddings API |
-| `SIXTHSENSE_Ai__Embeddings__Model` | `text-embedding-3-large` | same | Changing it re-embeds every note |
-| `SIXTHSENSE_Ai__Embeddings__ApiKey` | empty | same | As for chat. With the same provider it can be the same key. |
-| `SIXTHSENSE_Ai__Embeddings__Endpoint` | – | same | As for chat |
+| `SIXTHSENSE_Ai__Embeddings__Provider` | `OpenAI` (locally without a key: `Local`) | [`AiProviders.cs`](../src/core/SixthSense.Core/AI/AiProviders.cs) `CreateEmbeddings` | As for chat, plus `Local` ([built-in](#built-in-embeddings)). `Anthropic` has no embeddings API. `None` switches embeddings off, locally too. |
+| `SIXTHSENSE_Ai__Embeddings__Model` | `text-embedding-3-large` | same | Changing it re-embeds every note. `Local` runs `embeddinggemma-2` (the default) or `embeddinggemma-300m`. |
+| `SIXTHSENSE_Ai__Embeddings__ApiKey` | empty | same | As for chat. With the same provider it can be the same key. `Local` needs none. |
+| `SIXTHSENSE_Ai__Embeddings__Endpoint` | – | same | As for chat. For `Local`: a folder holding the model files (offline installs, no download), or the URL of a mirror. |
 | `SIXTHSENSE_Ai__Vision__Provider` | `None` (= use the chat model) | [`AiProviders.cs:87`](../src/core/SixthSense.Core/AI/AiProviders.cs#L87) | A separate model for describing images, e.g. a cheaper one. Unset, the chat model does it; it must accept images (all current OpenAI, Anthropic and Azure chat models do; with Ollama pick a vision model such as `llama3.2-vision`). |
 | `SIXTHSENSE_Ai__Vision__Model`, `__ApiKey`, `__Endpoint` | – | same | As for chat |
 | `SIXTHSENSE_Ai__Vision__Enabled` | `true` | same | `false` never sends images to a provider. Images and scans are then kept and filed by name only. |
@@ -62,6 +64,21 @@ Every image sent to the vision provider shows up in **Activity** as `chat:descri
 | AzureFoundry | Azure portal → your Azure OpenAI / AI Foundry resource → **Keys and Endpoint** → *KEY 1* | Same page, e.g. `https://<resource>.openai.azure.com` (`/openai/v1` is appended automatically) |
 | OpenRouter | [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) (`sk-or-…`) | Defaults to `https://openrouter.ai/api/v1` |
 | Ollama | none | URL of your Ollama server. It must be reachable from the server; `localhost` won't work there. |
+| Local (embeddings only) | none | Optional: a folder with the model files, or a mirror URL |
+
+### Built-in embeddings
+
+The `Local` provider runs Google's EmbeddingGemma (int8 ONNX, 768 dimensions) inside SixthSense with ONNX Runtime, on the CPU ([`LocalEmbeddings.cs`](../src/core/SixthSense.Core/AI/LocalEmbeddings.cs)). Nothing leaves the computer, and nothing else needs to be installed. Locally it is used automatically when the embeddings provider has no API key. On a server it is used only when `Provider` is `Local`.
+
+| `Model` | | Context | Download | License |
+|---|---|---|---|---|
+| `embeddinggemma-2` (default) | [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2), text model (270M parameters). Better on multilingual text and code. | 8,192 tokens | ~320 MB | Apache 2.0 |
+| `embeddinggemma-300m` | The first [EmbeddingGemma](https://ai.google.dev/gemma/docs/embeddinggemma) (300M parameters) | 2,048 tokens | ~310 MB | [Gemma Terms of Use](https://ai.google.dev/gemma/terms) |
+
+- **First use** downloads the model once from Hugging Face into `~/.sixthsense/models/<model>`. The ONNX files come from [`onnx-community`](https://huggingface.co/onnx-community/embeddinggemma-2-ONNX), and for EmbeddingGemma 2 the tokenizer comes from Google's repository. Everything is pinned to one revision and checked against its SHA-256 hashes. The log shows the progress. Until the model is loaded, search uses keywords only, and new notes are embedded once it is.
+- **Offline**: copy `tokenizer.model`, `model_quantized.onnx` and `model_quantized.onnx_data` into a folder, and set `Ai:Embeddings:Endpoint` to it. The two ONNX files are in the repository's `onnx/` folder. Take the tokenizer from the same repository, or, for EmbeddingGemma 2, from `google/embeddinggemma-2`. Set `Model` to match. A URL that serves the same three file names works as a mirror.
+- Switching models, or to or from `Local`, re-embeds every note, as for any other model change.
+- Only text is embedded. EmbeddingGemma 2's image, video and audio encoders aren't downloaded.
 
 ## Connectors
 

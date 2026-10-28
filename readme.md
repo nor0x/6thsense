@@ -26,7 +26,9 @@ Running `sixthsense` with no arguments opens `./knowledge.db`. Your whole knowle
 ## AI providers
 
 Configured via [Microsoft.Extensions.AI](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-ai); chat and embeddings are set separately.
-Providers: `OpenAI`, `Anthropic` (chat only), `AzureFoundry`, `OpenRouter`, `Ollama`.
+Providers: `OpenAI`, `Anthropic` (chat only), `AzureFoundry`, `OpenRouter`, `Ollama`, `Local` (embeddings only).
+
+Locally, semantic search works without any API key: when no embeddings key is configured, SixthSense runs Google's [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) itself. The model is downloaded once (~320 MB) to `~/.sixthsense/models` ([built-in embeddings](docs/configuration.md#built-in-embeddings)).
 
 Config is read from `appsettings.json` → `~/.sixthsense/config.json` → `sixthsense.json` next to the knowledge file → `SIXTHSENSE_*` env vars (e.g. `SIXTHSENSE_Ai__Chat__ApiKey`). API keys are never stored in the knowledge file.
 
@@ -34,12 +36,12 @@ Config is read from `appsettings.json` → `~/.sixthsense/config.json` → `sixt
 {
   "Ai": {
     "Chat":       { "Provider": "Anthropic", "Model": "claude-haiku-4-5", "ApiKey": "sk-ant-…" },
-    "Embeddings": { "Provider": "Ollama", "Model": "nomic-embed-text", "Endpoint": "http://localhost:11434" }
+    "Embeddings": { "Provider": "Local" }
   }
 }
 ```
 
-`AzureFoundry` needs `Endpoint` (`https://<resource>.openai.azure.com`), `OpenRouter` defaults its endpoint. Without any provider everything still works with keyword search, wikilinks and manual folders; embeddings enable semantic search and topic clustering, a chat model enables entity extraction (Graph RAG) and topic naming, and describes images (photos, scans, figures; see [Import](#import)). An optional `Ai:Vision` section uses a different model for images, `"Vision": { "Enabled": false }` never sends images anywhere ([configuration](docs/configuration.md#ai-providers)). Changing the embedding model re-embeds notes automatically.
+Embeddings from your own Ollama server: `{ "Provider": "Ollama", "Model": "embeddinggemma", "Endpoint": "http://localhost:11434" }`. `AzureFoundry` needs `Endpoint` (`https://<resource>.openai.azure.com`), `OpenRouter` defaults its endpoint. Without any provider everything still works with keyword search, wikilinks and manual folders; embeddings enable semantic search and topic clustering, a chat model enables entity extraction (Graph RAG) and topic naming, and describes images (photos, scans, figures; see [Import](#import)). An optional `Ai:Vision` section uses a different model for images, `"Vision": { "Enabled": false }` never sends images anywhere ([configuration](docs/configuration.md#ai-providers)). Changing the embedding model re-embeds notes automatically.
 
 ## How knowledge is stored and retrieved
 
