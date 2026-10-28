@@ -236,6 +236,7 @@ public sealed class GatewayTests : IAsyncLifetime
             {
                 ["Connectors:File"] = Path.Combine(dir, "connections.db"),
                 ["Connectors:KeysDir"] = Path.Combine(dir, "keys"),
+                ["Ai:Embeddings:Provider"] = "None",
             });
         });
         await local.StartAsync();
@@ -252,11 +253,12 @@ public sealed class GatewayTests : IAsyncLifetime
             {
                 ["SIXTHSENSE_Connectors__File"] = Path.Combine(dir, "other-connections.db"),
                 ["SIXTHSENSE_Connectors__KeysDir"] = Path.Combine(dir, "other-keys"),
+                ["SIXTHSENSE_Ai__Embeddings__Provider"] = "None",
             },
         });
         var server = (await response.Content.ReadFromJsonAsync<McpServerView>(Json))!;
         Assert.True(server.Status == "ready", server.LastError);
-        Assert.Equal(["SIXTHSENSE_Connectors__File", "SIXTHSENSE_Connectors__KeysDir"], server.EnvNames);
+        Assert.Equal(["SIXTHSENSE_Ai__Embeddings__Provider", "SIXTHSENSE_Connectors__File", "SIXTHSENSE_Connectors__KeysDir"], server.EnvNames.Order());
         Assert.Contains(server.Tools, t => t.ExposedAs == "other-sixthsense__remember");
 
         var call = new HttpRequestMessage(HttpMethod.Post, "/mcp")
