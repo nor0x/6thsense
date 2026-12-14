@@ -158,7 +158,7 @@ Relative paths resolve against `wwwroot`, so the data sits in a `data` folder ne
 
 ### One-time setup
 
-Repository secrets (GitHub → **Settings** → *Secrets and variables* → **Actions**):
+Secrets of the `production` environment (GitHub → **Settings** → *Environments* → **production** → *Environment secrets*). Under *Deployment branches and tags* only `main` and tags `v*` may use it, so a workflow on any other branch can't read them.
 
 | Secret | Value |
 |---|---|
@@ -170,20 +170,20 @@ Repository secrets (GitHub → **Settings** → *Secrets and variables* → **Ac
 Keep the production settings in `appsettings.MonsterASP.json` (git-ignored; copy [`appsettings.MonsterASP.example.json`](../appsettings.MonsterASP.example.json)) and upload it with:
 
 ```bash
-gh secret set APPSETTINGS_PRODUCTION < appsettings.MonsterASP.json
+gh secret set APPSETTINGS_PRODUCTION --env production < appsettings.MonsterASP.json
 ```
 
 PowerShell has no `<` redirection, so pipe the file in instead:
 
 ```powershell
-Get-Content -Raw appsettings.MonsterASP.json | gh secret set APPSETTINGS_PRODUCTION
+Get-Content -Raw appsettings.MonsterASP.json | gh secret set APPSETTINGS_PRODUCTION --env production
 ```
 
-The next deploy picks up the change. The first run creates the `production` environment; under **Settings** → *Environments* you can add required reviewers there, if a push to `main` shouldn't go live without approval.
+The next deploy picks up the change. Under **Settings** → *Environments* → **production** you can also add required reviewers, if a push to `main` shouldn't go live without approval. Forks skip the deploy.
 
 ### Downloads
 
-The download page (`/download`, `download.html` in `src/app/sixthsense`) links to the builds in `Hosted:DownloadsDir`, served at `/downloads`. The repository is private, so its GitHub releases can't be downloaded by visitors.
+The download page (`/download`, `download.html` in `src/app/sixthsense`) links to the builds in `Hosted:DownloadsDir`, served at `/downloads`.
 
 [`release.yml`](../.github/workflows/release.yml) fills the folder: pushing a tag `v*` builds the desktop app and the command-line app, creates the GitHub release, and its *downloads* job uploads the archives over SFTP to `/downloads` (next to `/wwwroot` and `/data`) with the same `MONSTERASP_*` secrets as the deploy. It uploads the archives first, then `latest.json`, which the page reads, and then removes the previous release's archives. Without the secrets the job only writes `latest.json` into its log.
 

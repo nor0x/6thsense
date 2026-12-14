@@ -101,13 +101,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
 
-  # The download page (https://6thsen.se/download) links to these: the repository is private, so its releases aren't.
+  # The download page (https://6thsen.se/download) links to these.
   # They go to /downloads next to /wwwroot on MonsterASP (Hosted:DownloadsDir, set by deploy.yml), with latest.json
   # listing them. Setup: docs/configuration.md#downloads.
   downloads:
     name: Publish downloads to the website
     needs: [binaries, desktop-windows]
     runs-on: ubuntu-latest
+    # The MONSTERASP_* secrets belong to this environment, which only main and v* tags can use.
+    environment: production
     steps:
       - uses: actions/download-artifact@v4
         with:

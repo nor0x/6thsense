@@ -218,3 +218,7 @@ dotnet test                                           # core, API (auth, sync) a
 ```
 
 Layout: `src/core/SixthSense.Core` (storage, AI, ingest, retrieval, placement, views, connectors — the only code that touches LiteGraph), `src/api` (host, CLI, REST, MCP, auth, sync), `src/app/sixthsense` (Svelte 5 UI), `src/desktop` (`SixthSense.Sync` shared client, `windows` Cloud Files app, `macos` File Provider app), `tests/`.
+
+## License
+
+[MIT](LICENSE). The embedding models SixthSense downloads at runtime are not part of this repository and come under their own licenses ([built-in embeddings](docs/configuration.md#built-in-embeddings)).
